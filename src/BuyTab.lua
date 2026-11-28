@@ -2,6 +2,7 @@ local GetRealmName=ForeverMarketVenueRealm or function() return _G.GetRealmName 
 local api=C_AuctionHouse
 if not api then return end
 local panel,status,balance,content,scroll
+local priceBoard,boardOffset
 local fundButtons={}
 local rows,leads,verified={},{},{}
 local cursor,search,lastSearch=1,nil,-100
@@ -429,6 +430,7 @@ local function candidates(keepVerified,snapshot)
   if ForeverMarketRepairHistory then report.merged=ForeverMarketRepairHistory() end
   if investScan and ForeverMarketSeedFloors then ForeverMarketSeedFloors() end
   local db=ForeverMarketHistory()
+  if priceBoard and snapshot then priceBoard:refresh() end
   checked,unanswered,totalLeads=0,0,0
   missingScan=not db or not next(db)
   local seed=not investScan and (not watchScan or watchScan=='market' or watchScan=='bench') and ForeverMarketStarter
@@ -803,7 +805,16 @@ local function render()
     local sums=ForeverMarketTools.fundSummary()
     for _,b in ipairs(fundButtons) do b:SetText(b.caption..' '..ForeverMarketCoins(sums[b.section])) end
   end
-  content:SetHeight(math.max(1,#list*44))
+  local height=#list*44
+  if priceBoard then
+    if boardOffset~=height then
+      priceBoard:ClearAllPoints()
+      priceBoard:SetPoint('TOPLEFT',content,'TOPLEFT',0,-height)
+      boardOffset=height
+    end
+    height=height+314
+  end
+  content:SetHeight(math.max(1,height))
   for i=1,math.max(#rows,#list) do
     local row=rows[i]
     if not row then
@@ -1237,7 +1248,9 @@ local function create()
   end
   scroll=CreateFrame('ScrollFrame','ForeverMarketBuyScroll',panel,'UIPanelScrollFrameTemplate');scroll:SetPoint('TOPLEFT',0,-135);scroll:SetPoint('BOTTOMRIGHT',-26,4)
   content=CreateFrame('Frame',nil,scroll);content:SetSize(678,1);scroll:SetScrollChild(content)
+  if ForeverMarketPriceBoard then priceBoard=ForeverMarketPriceBoard(content) end
   panel:SetScript('OnShow',function()
+    if priceBoard then priceBoard:refresh() end
     if ForeverMarketTools and ForeverMarketTools.updatePrices then ForeverMarketTools.updatePrices(false) end
     if pausedMarket~=GetRealmName() then pausedMarket=nil;remembered,displayOrder,verified={},{},{} end
     running=false;completed=false;fundMessageUntil=0;resume:SetShown(pausedMarket~=nil)

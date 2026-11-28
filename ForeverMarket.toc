@@ -2,7 +2,7 @@
 ## Title: Forever Market
 ## Notes: Auction scanning, bag valuations, resale opportunities and profession planning for WoW Forever.
 ## Author: Tsadd93
-## Version: 1.0.3
+## Version: 1.0.4
 ## OptionalDeps: TradeSkillMaster
 ## SavedVariables: ForeverMarketExport, ForeverMarketDB, ForeverMarketActivity, ForeverMarketActivityExport, ForeverMarketUpdateRequested
 
