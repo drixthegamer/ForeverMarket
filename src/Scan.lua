@@ -55,7 +55,7 @@ local function create()
   end
   local function sortRows()
     if key=='name' then
-      for _,r in ipairs(records) do r.name=r.pet and ('Battle pet #'..r.pet) or C_Item.GetItemNameByID(r.id) or ('Item '..r.id) end
+      for _,r in ipairs(records) do r.name=r.pet and ('Battle pet #'..r.pet) or ForeverMarketItemName(r.id) or ('Item '..r.id) end
     end
     if key=='relative' then for _,r in ipairs(records) do r.relative=relative(r) end end
     table.sort(records,function(a,b)
@@ -78,7 +78,7 @@ local function create()
     previous:SetEnabled(page>1);nextPage:SetEnabled(page<pages)
     for i,r in ipairs(rows) do
       local e=records[(page-1)*capacity+i]
-      local name=e and (e.pet and ('Battle pet #'..e.pet) or C_Item.GetItemNameByID(e.id) or ('Item #'..e.id))
+      local name=e and (e.pet and ('Battle pet #'..e.pet) or ForeverMarketItemName(e.id) or ('Item #'..e.id))
       if e and e.level then name=name..' ('..e.level..')' end
       ForeverMarketSetItemText(r[1],e and (ForeverMarketRowIcon and ForeverMarketRowIcon(e.id,name) or name) or '')
       r[2]:SetText(e and tostring(e.qty or '-') or '')

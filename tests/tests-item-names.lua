@@ -33,3 +33,27 @@ assert(d.text=='First / Loading item name...' and e.text=='Different row')
 names[11]='Second'
 received(nil,nil,11,true)
 assert(d.text=='First / Second' and requests[10]==1 and requests[11]==1)
+
+-- Old snapshots have no stored names. A visible row still settles if the
+-- client fills its cache silently; fresh snapshots also survive a cold cache.
+local timers = {}
+C_Timer = {After=function(delay, fn) timers[delay]=fn end}
+-- A frame exposes the event callback to the timer.
+local listenerFrame = {RegisterEvent=function()end}
+function listenerFrame:SetScript(_,fn) self.handler=fn end
+function listenerFrame:GetScript() return self.handler end
+CreateFrame = function() return listenerFrame end
+dofile('src/ItemNames.lua')
+ForeverMarketDB = {}
+C_Item.GetItemInfoInstant=function() return 1,nil,nil,'INVTYPE_AMMO' end
+ForeverMarketRememberAuctionName(2512,'Rough Arrow')
+local row=label()
+ForeverMarketSetItemText(row,'|T123:17:17|t  Item #2512')
+assert(row.text=='|T123:17:17|t  Rough Arrow')
+ForeverMarketSetItemText(row,'Item 2516')
+C_Item.GetItemInfo=function(id) if id==2516 then return 'Light Shot' end end
+timers[1]()
+assert(row.text=='Light Shot')
+ForeverMarketSetItemText(row,'Item 99999')
+timers[8]()
+assert(row.text=='Unknown item (99999)')

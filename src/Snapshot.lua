@@ -38,7 +38,7 @@ function ForeverMarketSnapshot()
   if job then return nil,'pending' end
   if now<retryAt then return nil,lastFailure or 'cooldown' end
   if api.IsThrottledMessageSystemReady and not api.IsThrottledMessageSystemReady() then return nil,'throttled' end
-  job={scope=scope(),at=now,levels={},rows=0,index=0}
+  job={scope=scope(),at=now,levels={},named={},rows=0,index=0}
   retryAt=now+900
   if not pcall(api.ReplicateItems) then fail("request failed");return nil,lastFailure end
   return nil,'pending'
@@ -59,8 +59,12 @@ frame:SetScript('OnUpdate',function()
   -- Spread row decoding and history writes across frames on busy realms.
   if job.index<job.total then
     for i=job.index,math.min(job.index+299,job.total-1) do
-      local _,_,qty,_,_,_,_,_,_,total,_,_,_,_,_,_,id=api.GetReplicateItemInfo(i)
+      local name,_,qty,_,_,_,_,_,_,total,_,_,_,_,_,_,id=api.GetReplicateItemInfo(i)
       if id and id>0 and qty and qty>0 and total and total>0 then
+        if name and name ~= '' and not job.named[id] and ForeverMarketRememberAuctionName then
+          ForeverMarketRememberAuctionName(id,name)
+          job.named[id]=true
+        end
         local p=math.ceil(total/qty)
         local levels=job.levels[id] or {};job.levels[id]=levels
         levels[p]=(levels[p] or 0)+qty
