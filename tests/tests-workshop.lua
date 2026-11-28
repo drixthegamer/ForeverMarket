@@ -86,6 +86,25 @@ assert(not M.account().recipes.s99)
 for i in ipairs(professions) do local e=M.estimate(M.account().recipes['s'..i],1)
  assert(e and e.cash==4000 and e.profit==24500 and e.net==28500 and e.extra==24500,professions[i])
 end
+-- A saved bulk ask can price a recipe after the live depth expires. It
+-- cannot override a current book with too few units for this batch.
+do
+  local original=book[mat]
+  book[mat]=nil
+  M.quotes()[mat]={price=2000,at=time()-3600}
+  local estimate=M.estimate(M.account().recipes.s1,1)
+  assert(estimate and estimate.estimated and estimate.cash==4000)
+  depth(mat,100,1)
+  assert(not M.estimate(M.account().recipes.s1,1))
+  book[mat]=original;M.quotes()[mat]=nil
+  local info=C_Item.GetItemInfo
+  C_Item.GetItemInfo=function()end
+  local recipe=M.account().recipes.s1
+  assert(select(2,M.estimate(recipe,1))=='Loading output item')
+  assert(M.craftOutputLoaded(out) and not M.craftOutputLoaded(out))
+  C_Item.GetItemInfo=info
+  assert(M.estimate(recipe,1))
+end
 local r=M.account().recipes.s1
 assert(M.queue('s1',1) and M.queue('s2',1) and M.materials()[mat]==4)
 bags[mat]=1;assert(M.missing(mat,4)==3);bags[mat]=nil

@@ -29,7 +29,7 @@ local function render()
     for id,n in pairs(M.materials()) do
       local need=M.missing(id,n)
       list[#list+1]={id=id,name=C_Item.GetItemNameByID(id) or ('Item '..id),info=need..' missing / '..n..' reserved',
-        value=need==0 and 'Covered' or money(M.cost(id,need)),score=need}
+        value=need==0 and 'Covered' or money(M.craftCost(id,need)),score=need}
     end
   end
   if mode~='Materials' then
@@ -41,7 +41,7 @@ local function render()
         if restock then batches,explanation=M.restockCraft(r,restock) end
         local e,why
         if batches>0 then e,why=M.estimate(r,batches) end
-        list[#list+1]={key=key,name=r.name,info=explanation or (e and money(e.cash) or why),
+        list[#list+1]={key=key,name=r.name,info=explanation or (e and ((e.estimated and 'Est. ' or '')..money(e.cash)) or why),
           value=e and money(e.profit) or '',score=e and e.profit*(M.salesWeight and M.salesWeight(r.name) or 1) or -math.huge,estimate=e,n=batches}
       end
     end
@@ -364,8 +364,8 @@ function M.installItemTooltips()
   end
 end
 local events=CreateFrame('Frame')
-for _,event in ipairs({'PLAYER_LOGIN','ITEM_SEARCH_RESULTS_UPDATED','ITEM_SEARCH_RESULTS_ADDED','AUCTION_HOUSE_SHOW','OWNED_AUCTIONS_UPDATED','TRADE_SKILL_SHOW','TRADE_SKILL_UPDATE','TRADE_SKILL_LIST_UPDATE','CRAFT_SHOW','CRAFT_UPDATE','UNIT_SPELLCAST_START','UNIT_SPELLCAST_SUCCEEDED','COMMODITY_PRICE_UPDATED','COMMODITY_SEARCH_RESULTS_UPDATED','COMMODITY_PRICE_UNAVAILABLE','BAG_UPDATE_DELAYED','COMMODITY_PURCHASE_SUCCEEDED','REPLICATE_ITEM_LIST_UPDATE'}) do pcall(events.RegisterEvent,events,event) end
-local capture,craftCapture,lastBook,nextCheck
+for _,event in ipairs({'PLAYER_LOGIN','GET_ITEM_INFO_RECEIVED','ITEM_DATA_LOAD_RESULT','ITEM_SEARCH_RESULTS_UPDATED','ITEM_SEARCH_RESULTS_ADDED','AUCTION_HOUSE_SHOW','OWNED_AUCTIONS_UPDATED','TRADE_SKILL_SHOW','TRADE_SKILL_UPDATE','TRADE_SKILL_LIST_UPDATE','CRAFT_SHOW','CRAFT_UPDATE','UNIT_SPELLCAST_START','UNIT_SPELLCAST_SUCCEEDED','COMMODITY_PRICE_UPDATED','COMMODITY_SEARCH_RESULTS_UPDATED','COMMODITY_PRICE_UNAVAILABLE','BAG_UPDATE_DELAYED','COMMODITY_PURCHASE_SUCCEEDED','REPLICATE_ITEM_LIST_UPDATE'}) do pcall(events.RegisterEvent,events,event) end
+local capture,craftCapture,lastBook,nextCheck,redrawAt
 events:SetScript('OnEvent',function(_,event,arg,second,third)
   if event=='PLAYER_LOGIN' then
     M.settings();M.restoreCollected()
@@ -374,6 +374,8 @@ events:SetScript('OnEvent',function(_,event,arg,second,third)
     create()
     local p=AuctionHouseFrame.AuctionsFrame
     if p and not p.foreverMarketSummary then p.foreverMarketSummary=true;p:HookScript('OnShow',function() if C_AuctionHouse.QueryOwnedAuctions then C_AuctionHouse.QueryOwnedAuctions({}) end;totals() end) end
+  elseif event=='GET_ITEM_INFO_RECEIVED' or event=='ITEM_DATA_LOAD_RESULT' then
+    if second~=false and M.craftOutputLoaded(arg) and not redrawAt then redrawAt=GetTime()+.2 end
   elseif event=='OWNED_AUCTIONS_UPDATED' then totals()
   elseif event=='TRADE_SKILL_SHOW' or event=='TRADE_SKILL_UPDATE' or event=='TRADE_SKILL_LIST_UPDATE' or event=='CRAFT_SHOW' or event=='CRAFT_UPDATE' then
     capture=GetTime()+.15;craftCapture=event=='CRAFT_SHOW' or event=='CRAFT_UPDATE'
@@ -406,6 +408,7 @@ events:SetScript('OnUpdate',function()
     local book=ForeverMarketReadySnapshot and ForeverMarketReadySnapshot()
     if book~=lastBook then lastBook=book;M.invalidate();render() end
   end
+  if redrawAt and GetTime()>=redrawAt then redrawAt=nil;render() end
   if capture and GetTime()>=capture then capture=nil;M.capture(craftCapture);render() end
   if M.quote and GetTime()-M.quote.at>=9 then M.cancelMaterial();render() end
 end)

@@ -84,7 +84,7 @@ function M.inputs(r,batches)
   for i,slot in ipairs(r.choices or {}) do
     local best,price
     for _,id in ipairs(slot.ids) do
-      local cost=M.cost(id,((used[id] or 0)+slot.n)*batches)
+      local cost=M.craftCost(id,((used[id] or 0)+slot.n)*batches)
       if chosen[i]==id then best=id;break end
       if cost and (not price or cost<price) then best=id;price=cost end
     end
@@ -112,6 +112,10 @@ function M.missing(id,n)
   if M.account().useTransfers and M.transferPlan then local _,buy=M.transferPlan(id,need);return buy end
   return need
 end
+local waitingOutputs={}
+function M.craftOutputLoaded(id)
+  if waitingOutputs[id] then waitingOutputs[id]=nil;return true end
+end
 function M.estimate(r,batches)
   if r.issue then return nil,r.issue end
   if not r.output then return nil,'Service / no auctionable output' end
@@ -121,18 +125,22 @@ function M.estimate(r,batches)
   if (r.ready or 0)>time() then return nil,'On cooldown' end
   local name,_,_,_,_,_,_,stack,_,_,_,_,_,bind=C_Item.GetItemInfo(r.output)
   if not name or bind==nil then
-    if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(r.output) end
+    if not waitingOutputs[r.output] or GetTime()-waitingOutputs[r.output]>=10 then
+      waitingOutputs[r.output]=GetTime()
+      if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(r.output) end
+    end
     return nil,'Loading output item'
   end
   if bind==1 or bind==4 or bind==7 or bind==8 or bind==9 then return nil,'Bound output' end
   local post,at=M.prices(r.output)
   if not post then return nil,'Output price unknown' end
-  local cash,all,opportunity=0,0,0
+  local cash,all,opportunity,estimated=0,0,0,false
   for id,per in pairs(inputs) do
     local n=per*batches
-    local cost=M.cost(id,n)
+    local cost,saved=M.craftCost(id,n)
     local missing=M.missing(id,n)
-    local buy=M.cost(id,missing)
+    local buy,savedBuy=M.craftCost(id,missing)
+    estimated=estimated or saved or savedBuy
     if not cost or not buy then return nil,'Need material prices / supply' end
     cash=cash+buy;all=all+cost
     if n>missing then
@@ -146,7 +154,7 @@ function M.estimate(r,batches)
   local units=r.yield*batches
   stack=math.max(1,stack or 1)
   local net=math.floor(units/stack)*ForeverMarketSaleNet(post*stack)+ForeverMarketSaleNet(post*(units%stack))-ForeverMarketDepositLoss(units)
-  return {cash=cash,all=all,net=net,post=post,profit=net-all,extra=net-cash-opportunity,units=units,at=at}
+  return {estimated=estimated,cash=cash,all=all,net=net,post=post,profit=net-all,extra=net-cash-opportunity,units=units,at=at}
 end
 local reserve,expires,unpriced
 function M.invalidate() reserve=nil end
@@ -263,7 +271,7 @@ function M.startMaterial(id,order)
   local f=ForeverMarketTradingFund()
   if f.pending then return nil,'Waiting for the previous purchase' end
   local n=order and order.n or M.missing(id,M.materials()[id] or 0)
-  local max=order and order.cap*n or M.cost(id,n)
+  local max=order and order.cap*n or M.craftCost(id,n)
   local rule=M.restockList and M.restockList()[id]
   if rule and rule.cap>0 and max and max>rule.cap*n then return nil,"Above shopping list price limit" end
   if order and max and n>0 and M.groupPurchaseAllowed and not M.groupPurchaseAllowed(id,M.group(id),max/n,true) then return nil,'Above group shopping ceiling' end
@@ -291,7 +299,7 @@ function M.materialOffer(key)
   for i=1,C_AuctionHouse.GetNumItemSearchResults(key) do
     local r=C_AuctionHouse.GetItemSearchResultInfo(key,i)
     if r and r.itemKey and r.itemKey.itemID==q.id and (r.quantity or 1)==1 and not r.containsOwnerItem and not r.containsAccountItem and
-       r.buyoutAmount and r.buyoutAmount>0 and r.buyoutAmount<=(q.direct and q.max or M.cost(q.id,1) or 0) and (not best or r.buyoutAmount<best.buyoutAmount) then best=r;if q.direct then q.link=r.itemLink or (C_AuctionHouse.GetItemSearchResultItemLink and C_AuctionHouse.GetItemSearchResultItemLink(key,i)) end end
+       r.buyoutAmount and r.buyoutAmount>0 and r.buyoutAmount<=(q.direct and q.max or M.craftCost(q.id,1) or 0) and (not best or r.buyoutAmount<best.buyoutAmount) then best=r;if q.direct then q.link=r.itemLink or (C_AuctionHouse.GetItemSearchResultItemLink and C_AuctionHouse.GetItemSearchResultItemLink(key,i)) end end
   end
   return best
 end

@@ -132,7 +132,17 @@ function M.cost(id,n,tiers)
         if n==0 then return total end
       end
     end
+    return nil,'insufficient'
   end
+end
+
+-- Recipe planning may use saved market prices. A fresh book that cannot
+-- cover the quantity takes precedence over any historical estimate.
+function M.craftCost(id,n)
+  local cost,reason=M.cost(id,n)
+  if cost or reason then return cost end
+  local price,_,_,bulk=M.prices(id)
+  if price then return (bulk or price)*n,true end
 end
 function M.listingGross(r)
   local q=r.quantity or 0
