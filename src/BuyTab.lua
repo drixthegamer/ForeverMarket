@@ -7,7 +7,7 @@ local rows,leads,verified={},{},{}
 local cursor,search,lastSearch=1,nil,-100
 local checked,unanswered,totalLeads,missingScan=0,0,0,false
 local remembered,displayOrder={},{}
-local snapshotMode,waitingSince,startedAt,firstResult,requests
+local waitingSince,startedAt,firstResult,requests
 local report
 local awaitingBulk,nextBulkCheck
 local running=false
@@ -30,12 +30,18 @@ function ForeverMarketChangeCash(f,delta,kind,name)
   table.insert(f.cashLog,{at=time(),delta=delta,kind=kind,name=name})
   if #f.cashLog>500 then local e=table.remove(f.cashLog,1);f.cashOpening=f.cashOpening+e.delta end
 end
+local function cashBreakdown(forCraft)
+  local f=fund()
+  local deposits,orders,craft,unknown=0,0,0,0
+  for _,h in pairs(f.held) do deposits=deposits+(h.reserve or 0) end
+  for _,order in pairs(f.itemOrders or {}) do orders=orders+order.total+order.dep end
+  if not forCraft and ForeverMarketTools then craft,unknown=ForeverMarketTools.reserve() end
+  local wallet=GetMoney()
+  return math.max(0,math.min(wallet,f.cash)-deposits-orders-craft),wallet,deposits,orders,craft,unknown
+end
 local function available(forCraft)
-  local f=fund();local reserve=0
-  for _,h in pairs(f.held) do reserve=reserve+(h.reserve or 0) end
-  for _,order in pairs(f.itemOrders or {}) do reserve=reserve+order.total+order.dep end
-  if not forCraft and ForeverMarketTools then reserve=reserve+ForeverMarketTools.reserve() end
-  return math.max(0,math.min(GetMoney(),f.cash)-reserve)
+  local cash=cashBreakdown(forCraft)
+  return cash
 end
 ForeverMarketSpendable=available
 local benchmarkCash,benchmarkQueue
@@ -396,35 +402,20 @@ local function rankCandidates(snapshot,grouped,cash)
     if a.rank~=b.rank then return a.rank>b.rank end
     return a.id<b.id
   end)
-  if snapshot then
-    -- Search the snapshot leaders immediately. Refresh the remaining market
-    -- after them so a new undercut during the snapshot cooldown is discoverable.
-    local picks=leads
-    leads=deferred
-    if grouped then groupCandidates(true) else categories={{items=deferred}} end
-    leads=picks
-  elseif grouped then
-    -- Detail-check recent discounts first, before an expensive category sweep.
-    -- Other items still receive the normal batched search.
-    local live=ForeverMarketDB[(GetRealmName and GetRealmName() or '')..'|'..(UnitFactionGroup and UnitFactionGroup('player') or '')] or {}
-    local early,remaining={},{}
-    for _,lead in ipairs(leads) do
-      local q=live[tostring(lead.id)]
-      if staples[lead.id] or lead.potential>0 then
-        lead.preview=lead.rank;early[#early+1]=lead
-      elseif q and q.at<=time() and time()-q.at<=900 and q.price>0 and q.price<=cash
-        and ForeverMarketSaleNet(math.floor(lead.ref*.9)-2)>=q.price*(1+ForeverMarketMarginBP()/10000) then
-        lead.preview=lead.ref/q.price;early[#early+1]=lead
-      else remaining[#remaining+1]=lead end
+  -- A single strong lead can go straight to verification. For a longer list,
+  -- browse the promising groups first, then refresh the older snapshot misses.
+  if grouped and #leads > 1 then
+    groupCandidates(true)
+  end
+  if #deferred > 0 then
+    local direct = leads
+    leads = deferred
+    if grouped then
+      groupCandidates(true)
+    else
+      categories[#categories+1] = {items=deferred}
     end
-    table.sort(early,function(a,b)
-      if a.potential~=b.potential then return a.potential>b.potential end
-      if a.preview~=b.preview then return a.preview>b.preview end
-      return a.id<b.id
-    end)
-    -- Give a few promising items a head start without delaying broader coverage.
-    for i=#early,25,-1 do remaining[#remaining+1]=early[i];early[i]=nil end
-    leads=remaining;groupCandidates(true);leads=early;report.early=#early
+    leads = direct
   end
 end
 local function candidates(keepVerified,snapshot)
@@ -878,25 +869,36 @@ local function render()
   end
   if fund().pending then note('Waiting for purchase confirmation.')
   elseif quote then return
-  elseif scanCash()==0 then note('No trading cash available for a purchase.')
+  elseif scanCash()==0 then
+    local _,wallet,deposits,orders,craft=cashBreakdown()
+    note('Scan stopped: no spendable gold.')
+    if wallet<=0 then detail:SetText('Your character has no gold in bags.')
+    elseif fund().cash<=0 then detail:SetText('Enter a gold amount and click Set fund.')
+    else
+      local parts={}
+      for _,entry in ipairs({{'Craft materials',craft},{'Pending orders',orders},{'Posting deposits',deposits}}) do
+        if entry[2]>0 then parts[#parts+1]=entry[1]..' '..ForeverMarketCoins(entry[2]) end
+      end
+      detail:SetText(table.concat(parts,' / '))
+    end
   elseif missingScan then note('Building local history.');detail:SetText('Browse > Below vendor works after a Market Scan.')
   elseif investScan and totalLeads==0 then note('Invest: no qualifying recovery patterns');detail:SetText(('Best coverage: %s, %d days / 14 minimum; repeated rebounds required.'):format(report.bestItem and C_Item.GetItemNameByID(report.bestItem) or 'none',report.bestDays or 0))
   elseif totalLeads==0 then detail:SetText(("Insufficient history: %d item records"):format(report and report.thinHistory or 0));note(('No eligible candidates / %d junk filtered / %d uncached'):format(junkCount,unknownCount))
   else
-    local progress=('%g%% | %d/%d resolved | %d unanswered'):format(ForeverMarketMarginBP()/100,math.min(totalLeads,screened+checked+unanswered),totalLeads,unanswered)
-    if #categories>0 then
-      progress=progress..(' | %d screened out | batch %d/%d'):format(screened,math.min(categoryIndex,#categories+1)-1,#categories)
-      if browseFallback>0 then progress=progress..(' | %d batch failures'):format(browseFallback) end
+    local resolved=math.min(totalLeads,screened+checked+unanswered)
+    local progress=('%d of %d items evaluated | %g%% minimum profit'):format(resolved,totalLeads,ForeverMarketMarginBP()/100)
+    if unanswered>0 then progress=progress..(' | %d without a reply'):format(unanswered) end
+    if search then
+      ForeverMarketSetItemText(detail,'Checking live listings for '..((search.id>0 and C_Item.GetItemNameByID(search.id)) or ('item '..search.id)))
+    elseif browse then
+      detail:SetText(('Scanning group %d of %d | %d auction results received'):format(categoryIndex-1,#categories,browse.processed or 0))
+    elseif scanWait then
+      ForeverMarketSetItemText(detail,scanWait)
+    elseif categoryIndex<=#categories then
+      detail:SetText(('Next up: group %d of %d'):format(categoryIndex,#categories))
+    else
+      detail:SetText('')
     end
-    if search then ForeverMarketSetItemText(detail,'Looking up '..((search.id>0 and C_Item.GetItemNameByID(search.id)) or ('item '..search.id)))
-    elseif browse then detail:SetText('Browsing category')
-    else ForeverMarketSetItemText(detail,scanWait or '') end
-    if snapshotMode then
-      progress=('Bulk / %d/%d resolved / %d unanswered'):format(math.min(totalLeads,screened+checked+unanswered),totalLeads,unanswered)
-      if firstResult then progress=progress..(' / first buy %.1fs'):format(firstResult) end
-    end
-    progress=progress..(' | %d junk / %d stocked'):format(junkCount,report and report.stockSkipped or 0)
-    if unknownCount>0 then progress=progress..(' | %d uncached'):format(unknownCount) end
     if buyCount>0 then note((investScan and 'Invest / ' or '')..progress);if completed then detail:SetText(('Complete / %d shopping list items'):format(buyCount)) end
     elseif browse or categoryIndex<=#categories or search or cursor<=#leads then note(progress)
     else note(completed and ('Complete / no qualifying buys / '..unanswered..' unanswered') or progress);local reason,most='No eligible live offers',0
@@ -1025,13 +1027,13 @@ local function tick(refreshUI)
       updateReport(state);note('Receiving market snapshot...');detail:SetText('');return
     end
     awaitingBulk=not data and state=='pending';nextBulkCheck=GetTime()+1
-    waitingSince=nil;snapshotMode=data~=nil;report.source=data and "bulk" or "browse";report.snapshotStatus=state or (data and "ready" or "unavailable");candidates(false,data)
+    waitingSince=nil;report.source=data and "bulk" or "browse";report.snapshotStatus=state or (data and "ready" or "unavailable");candidates(false,data)
   end
   if awaitingBulk and not search and not browse and not quote and not fund().pending and GetTime()>=nextBulkCheck then
     nextBulkCheck=GetTime()+1
     local data=ForeverMarketReadySnapshot and ForeverMarketReadySnapshot()
     if data then
-      awaitingBulk=false;snapshotMode=true;report.source='bulk';report.snapshotStatus='ready after browse'
+      awaitingBulk=false;report.source='bulk';report.snapshotStatus='ready after browse'
       candidates(true,data)
     end
   end
@@ -1138,7 +1140,9 @@ local function create()
     local cash,why=ForeverMarketSetFundGold(edit:GetText())
     if not cash then note(why);return end
     edit:SetText(cash/10000);edit:ClearFocus()
-    clearQuote();render();note('Fund saved.')
+    clearQuote();fundButtons.updated=nil;render()
+    note('Fund saved: '..ForeverMarketCoins(cash)..' / Spendable: '..ForeverMarketCoins(available()))
+    detail:SetText(cash>GetMoney() and 'Your current wallet limits how much you can spend.' or '')
   end)
   label(panel,332,-4):SetText('Min. profit %')
   local target=CreateFrame('EditBox',nil,panel,'InputBoxTemplate')
@@ -1155,7 +1159,7 @@ local function create()
     retryPool={}
     pausedMarket=nil;clearQuote();remembered,displayOrder={},{};running=true;completed=false;fundMessageUntil=0
     verified={};search=nil;browse=nil;quote=nil
-    startedAt=GetTime();firstResult=nil;requests=0;snapshotMode=false
+    startedAt=GetTime();firstResult=nil;requests=0
     stock=nil
     local f=fund();f.runSequence=(f.runSequence or 0)+1
     report={run=f.runSequence,at=time(),target=ForeverMarketMarginBP(),cash=scanCash(),source='browse',mode=watchScan or (investScan and 'Invest' or 'Buy')}

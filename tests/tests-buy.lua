@@ -329,6 +329,17 @@ assert(batchCalls==3,'failed large batch should retry after the smaller batch')
 dispatch(nil,'AUCTION_HOUSE_BROWSE_FAILURE');update()
 assert(batchCalls==3 and #liveRequests==beforeTimeouts,'failed batches must not expand into individual searches')
 stop:OnClick()
+local previousSnapshot=ForeverMarketSnapshot
+local sampleBook={low=16,lowQty=1,floorPrice=87,nextPrice=87,nextQty=465}
+ForeverMarketSnapshot=function()return {at=elapsed,books={[3100]=sampleBook,[3101]=sampleBook}} end
+local beforeGrouped=#liveRequests
+start:OnClick();update()
+assert(batchCalls==4 and #liveRequests==beforeGrouped,'snapshot leaders must be screened together')
+pages={{itemKey={itemID=3100},minPrice=16,totalQuantity=1},{itemKey={itemID=3101},minPrice=999999,totalQuantity=1}}
+complete=true;dispatch(nil,'AUCTION_HOUSE_BROWSE_RESULTS_UPDATED');update()
+assert(#liveRequests==beforeGrouped+1 and liveRequests[#liveRequests]==3100,'only the affordable group result needs detail')
+stop:OnClick()
+ForeverMarketSnapshot=previousSnapshot
 dofile('src/Snapshot.lua')
 assert(ForeverMarketSnapshot().rows==3 and bulkCalls==1,'same-market saved snapshot should survive a UI reload')
 print('PASS: shared bulk snapshot, per-unit price tiers, ranked live verification, 100-key batches, local margin restart, stop')

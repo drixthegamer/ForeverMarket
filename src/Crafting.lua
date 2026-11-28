@@ -148,17 +148,17 @@ function M.estimate(r,batches)
   local net=math.floor(units/stack)*ForeverMarketSaleNet(post*stack)+ForeverMarketSaleNet(post*(units%stack))-ForeverMarketDepositLoss(units)
   return {cash=cash,all=all,net=net,post=post,profit=net-all,extra=net-cash-opportunity,units=units,at=at}
 end
-local reserve,expires
+local reserve,expires,unpriced
 function M.invalidate() reserve=nil end
 function M.reserve()
-  if reserve and GetTime()<expires then return reserve end
-  local cost=0
+  if reserve and GetTime()<expires then return reserve,unpriced end
+  local cost,unknown=0,0
   for id,n in pairs(M.materials()) do
     local price=M.cost(id,M.missing(id,n))
-    if not price then cost=math.huge;break end
-    cost=cost+price
+    -- Reserve priced materials only. A missing quote is not a claim on the whole wallet.
+    if price then cost=cost+price else unknown=unknown+1 end
   end
-  reserve=cost;expires=GetTime()+1;return cost
+  reserve,unpriced=cost,unknown;expires=GetTime()+1;return cost,unknown
 end
 function M.restockContext()
   local ctx={stock={},queued={},needs=M.materials(),budget=ForeverMarketSpendable and ForeverMarketSpendable(true) or GetMoney()}

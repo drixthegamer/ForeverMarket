@@ -90,6 +90,12 @@ local r=M.account().recipes.s1
 assert(M.queue('s1',1) and M.queue('s2',1) and M.materials()[mat]==4)
 bags[mat]=1;assert(M.missing(mat,4)==3);bags[mat]=nil
 assert(M.queue('s2',0));assert(M.reserve()==4000)
+-- One unpriced reagent must not lock an otherwise funded shopping scan.
+r.materials[999999]=1
+M.invalidate()
+local priced,unknown=M.reserve()
+assert(priced==4000 and unknown==1)
+r.materials[999999]=nil;M.invalidate()
 book[mat].levels={{100,1},{3900,2}}
 assert(M.cost(mat,2)==4000 and M.cost(mat,4)==nil)
 depth(mat,2000,100)

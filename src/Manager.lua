@@ -420,6 +420,11 @@ function M.fundSummary(detail)
   row('cash','Allocated capital',f.seed)
   row('cash','Cash balance',f.cash)
   row('cash','Unavailable for buying',f.cash-s.cash,'reservations or wallet limit')
+  if detail=='cash' and M.reserve then
+    local craft,unknown=M.reserve()
+    row('cash','Reserved for craft materials',craft)
+    if unknown and unknown>0 then row('cash','Materials awaiting prices',0,unknown..' unpriced; no gold reserved for these yet') end
+  end
   row('cash','Opening journal balance',f.cashOpening or f.cash)
   if detail=='cash' then for i=#(f.cashLog or {}),1,-1 do
     local e=f.cashLog[i];row('cash',e.kind,e.delta,(e.name or '')..' '..date('%b %d %H:%M',e.at))
