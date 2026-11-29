@@ -67,8 +67,15 @@ local function render()
         row.value:SetText(money(q.total));row.info:SetText(('Buy %d / %d needed'):format(q.key and 1 or q.n,d.score))
       end
       if d.id then
-        row.action:SetText(d.score==0 and 'Covered' or active and (q.total and 'Buy' or 'Checking') or 'Check')
-        row.action:SetEnabled(d.score>0 and (not active or q.total~=nil) or false)
+        local fund=ForeverMarketTradingFund()
+        local pending=fund.pending and fund.pending.craft and fund.pending.id==d.id
+        for _,order in pairs(fund.itemOrders or {}) do
+          if order.craft and order.id==d.id then pending=true;break end
+        end
+        if pending then row.info:SetText('Awaiting auction confirmation')
+        elseif (a.transit[d.id] or 0)>0 then row.info:SetText(d.score..' missing / '..a.transit[d.id]..' in auction mail') end
+        row.action:SetText(pending and 'Pending' or d.score==0 and 'Covered' or active and (q.total and 'Buy' or 'Checking') or 'Check')
+        row.action:SetEnabled(not pending and d.score>0 and (not active or q.total~=nil) or false)
       else
         row.action:SetText(mode=='Build list' and 'Remove' or 'Add')
         row.action:SetEnabled(mode=='Build list' or d.estimate and d.estimate.extra>0 and d.estimate.profit>0 or false)
@@ -168,9 +175,11 @@ local function create()
         local ok,why
         if row.offer then
           if M.quote~=row.offer or not row.total or row.offer.total~=row.total then notice:SetText('Offer changed. Check again.');render();return end
+          local offer=row.offer
           ok,why=M.confirmMaterial()
+          if ok then M.workshopPurchase={id=offer.id,at=GetTime(),auctionID=offer.auctionID} end
         else ok,why=M.startMaterial(d.id) end
-        notice:SetText(why or 'Waiting for the auction house.')
+        notice:SetText(why or (row.offer and 'Purchase submitted. Waiting for confirmation.' or 'Requesting live price.'))
       end
       render()
     end)
@@ -190,13 +199,20 @@ local function create()
           if M.saleLabel then GameTooltip:AddLine(M.saleLabel(r.name)) end
           GameTooltip:AddDoubleLine('Post per unit',money(e.post))
           GameTooltip:AddDoubleLine('Minimum output',tostring(e.units))
-          GameTooltip:AddDoubleLine('Buy every material',money(e.all))
+          GameTooltip:AddDoubleLine('Buy listed ingredients',money(e.all))
           GameTooltip:AddDoubleLine('Buy finished output',money(M.cost(r.output,e.units)))
           GameTooltip:AddDoubleLine('Cash needed now',money(e.cash))
           GameTooltip:AddDoubleLine('Net proceeds if sold',money(e.net))
           GameTooltip:AddDoubleLine('Gain over selling materials',money(e.extra))
           GameTooltip:AddLine('Output price observed '..math.floor((time()-e.at)/60)..' min ago')
         else GameTooltip:AddLine(d.info) end
+        local chain=d.n and d.n>0 and M.fromScratch(r,d.n)
+        if chain then
+          GameTooltip:AddDoubleLine('Craft components: raw material cost',money(chain.cost))
+          if chain.cost and d.estimate then
+            GameTooltip:AddDoubleLine('Profit crafting components',money(d.estimate.net-chain.cost))
+          end
+        end
         for id,n in pairs(M.inputs(r,d.n) or r.materials) do
           local label=C_Item.GetItemNameByID(id) or ('Item '..id)
           GameTooltip:AddDoubleLine(label,tostring(n*d.n))
@@ -364,7 +380,13 @@ function M.installItemTooltips()
   end
 end
 local events=CreateFrame('Frame')
-for _,event in ipairs({'PLAYER_LOGIN','GET_ITEM_INFO_RECEIVED','ITEM_DATA_LOAD_RESULT','ITEM_SEARCH_RESULTS_UPDATED','ITEM_SEARCH_RESULTS_ADDED','AUCTION_HOUSE_SHOW','OWNED_AUCTIONS_UPDATED','TRADE_SKILL_SHOW','TRADE_SKILL_UPDATE','TRADE_SKILL_LIST_UPDATE','CRAFT_SHOW','CRAFT_UPDATE','UNIT_SPELLCAST_START','UNIT_SPELLCAST_SUCCEEDED','COMMODITY_PRICE_UPDATED','COMMODITY_SEARCH_RESULTS_UPDATED','COMMODITY_PRICE_UNAVAILABLE','BAG_UPDATE_DELAYED','COMMODITY_PURCHASE_SUCCEEDED','REPLICATE_ITEM_LIST_UPDATE'}) do pcall(events.RegisterEvent,events,event) end
+for _,event in ipairs({'PLAYER_LOGIN','COMMODITY_PURCHASE_FAILED','GET_ITEM_INFO_RECEIVED','ITEM_DATA_LOAD_RESULT','ITEM_SEARCH_RESULTS_UPDATED','ITEM_SEARCH_RESULTS_ADDED','AUCTION_HOUSE_SHOW','OWNED_AUCTIONS_UPDATED','TRADE_SKILL_SHOW','TRADE_SKILL_UPDATE','TRADE_SKILL_LIST_UPDATE','CRAFT_SHOW','CRAFT_UPDATE','UNIT_SPELLCAST_START','UNIT_SPELLCAST_SUCCEEDED','COMMODITY_PRICE_UPDATED','COMMODITY_SEARCH_RESULTS_UPDATED','COMMODITY_PRICE_UNAVAILABLE','BAG_UPDATE_DELAYED','COMMODITY_PURCHASE_SUCCEEDED','REPLICATE_ITEM_LIST_UPDATE'}) do pcall(events.RegisterEvent,events,event) end
+function M.workshopReceipt(id,quantity)
+  if M.workshopPurchase and M.workshopPurchase.id==id then
+    M.workshopPurchase=nil
+    if notice then notice:SetText(('Purchased %d. Collect the materials from auction mail.'):format(quantity));render() end
+  end
+end
 local capture,craftCapture,lastBook,nextCheck,redrawAt
 events:SetScript('OnEvent',function(_,event,arg,second,third)
   if event=='PLAYER_LOGIN' then
@@ -388,7 +410,7 @@ events:SetScript('OnEvent',function(_,event,arg,second,third)
     render()
   elseif event=='COMMODITY_PRICE_UPDATED' and M.quote and not M.quote.key then
     local q=M.quote
-    if second and second>0 and second<=q.max and GetTime()-q.at<9 then q.total=second;notice:SetText('Live total '..money(second)..' for '..q.n..'. Review the purchase total.')
+    if second and second>0 and (second<=q.max or not q.direct) and GetTime()-q.at<9 then q.total=second;notice:SetText((second>q.max and 'Price increased. Live total ' or 'Live total ')..money(second)..' for '..q.n..'. Review the purchase total.')
     else
       M.cancelMaterial()
       local api=C_AuctionHouse
@@ -399,7 +421,10 @@ events:SetScript('OnEvent',function(_,event,arg,second,third)
     end
     render()
   elseif event=='COMMODITY_SEARCH_RESULTS_UPDATED' then M.invalidate();render()
-  elseif event=='COMMODITY_PRICE_UNAVAILABLE' then M.cancelMaterial();render()
+  elseif event=='COMMODITY_PURCHASE_FAILED' and M.workshopPurchase and not M.workshopPurchase.auctionID then
+    M.workshopPurchase=nil;notice:SetText('Auction house declined the purchase. Click Check for a new quote.');render()
+  elseif event=='COMMODITY_PRICE_UNAVAILABLE' and M.quote then
+    M.cancelMaterial();if notice then notice:SetText('Live price unavailable. Click Check again.') end;render()
   elseif event=='BAG_UPDATE_DELAYED' or event=='COMMODITY_PURCHASE_SUCCEEDED' then M.settleCrafts();M.invalidate();render() end
 end)
 events:SetScript('OnUpdate',function()
@@ -407,6 +432,10 @@ events:SetScript('OnUpdate',function()
     nextCheck=GetTime()+1
     local book=ForeverMarketReadySnapshot and ForeverMarketReadySnapshot()
     if book~=lastBook then lastBook=book;M.invalidate();render() end
+  end
+  if M.workshopPurchase and GetTime()-M.workshopPurchase.at>12 then
+    M.workshopPurchase=nil
+    if notice then notice:SetText('Purchase unconfirmed. Check auction mail before buying again.') end
   end
   if redrawAt and GetTime()>=redrawAt then redrawAt=nil;render() end
   if capture and GetTime()>=capture then capture=nil;M.capture(craftCapture);render() end

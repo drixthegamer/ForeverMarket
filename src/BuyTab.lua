@@ -1317,7 +1317,7 @@ function ForeverMarketFundActivity(kind,e)
       a.materialCosts=a.materialCosts or {}
       local bought=a.materialCosts[p.id] or {n=0,cost=0};a.materialCosts[p.id]=bought
       bought.n=bought.n+p.n;bought.cost=bought.cost+e.total
-      ForeverMarketTools.invalidate();return
+      ForeverMarketTools.invalidate();if ForeverMarketTools.workshopReceipt then ForeverMarketTools.workshopReceipt(p.id,p.n) end;return
     end
     if ForeverMarketTools and ForeverMarketTools.trackAcquisition then ForeverMarketTools.trackAcquisition(e.name,p.n) end
     local holding=p.holding or p.id

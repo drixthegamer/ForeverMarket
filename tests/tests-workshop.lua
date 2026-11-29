@@ -105,6 +105,17 @@ do
   C_Item.GetItemInfo=info
   assert(M.estimate(recipe,1))
 end
+-- A crafted intermediate is a direct purchase in the normal plan. The
+-- alternative expands whole crafts and prices the combined raw quantities.
+do
+  local a=M.account()
+  a.recipes.tiger={key='tiger',name='Flying Tiger Goggles',output=4368,yield=1,materials={[2318]=6,[818]=2}}
+  local green={key='green',output=4385,materials={[4368]=1,[1206]=2,[2319]=4}}
+  for _,id in ipairs({2318,818,1206,2319}) do depth(id,100,50) end
+  local chain=M.fromScratch(green,1)
+  assert(chain.cost==1400 and chain.steps[4368]==1)
+  a.recipes.tiger=nil
+end
 local r=M.account().recipes.s1
 assert(M.queue('s1',1) and M.queue('s2',1) and M.materials()[mat]==4)
 bags[mat]=1;assert(M.missing(mat,4)==3);bags[mat]=nil
@@ -150,7 +161,10 @@ ForeverMarketTab=function(_,p,name)tabs[name]=p;p.selectTab=function()for _,v in
 loadPart('Workshop');dispatch('AUCTION_HOUSE_SHOW')
 M.openMaterials()
 assert(M.startMaterial(mat));dispatch('COMMODITY_PRICE_UPDATED',2001,4002)
-assert(not M.quote and confirms==0)
+assert(M.quote and M.quote.total==4002 and confirms==0)
+dispatch('COMMODITY_PRICE_UPDATED',20000,40000)
+assert(not M.confirmMaterial() and confirms==0)
+M.cancelMaterial()
 local function craftButton(caption)
   for _,b in ipairs(buttons) do if b.text==caption and b:IsVisible() then return b end end
 end

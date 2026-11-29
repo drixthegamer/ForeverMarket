@@ -228,6 +228,46 @@ function M.queue(key,n)
   elseif n==0 then a.selections[key]=nil end
   a.build[key]=n>0 and n or nil;M.invalidate();return true
 end
+-- A from-scratch comparison consumes full recipe batches and carries surplus
+-- forward across branches. Keep this separate from the AH shopping list.
+function M.fromScratch(recipe,batches)
+  local byOutput,raw,surplus,path,steps={},{},{},{},{}
+  for _,r in pairs(M.account().recipes) do
+    if r.output and r.key and not r.issue and (r.ready or 0)<=time() and (r.yield or 0)>0 then
+      local prior=byOutput[r.output]
+      if not prior or r.key<prior.key then byOutput[r.output]=r end
+    end
+  end
+  local function expand(r,count)
+    path[r.output]=true
+    local inputs=M.inputs(r,count)
+    if not inputs then path[r.output]=nil;return false end
+    for id,per in pairs(inputs) do
+      local needed=per*count
+      local sub=byOutput[id]
+      if sub and not path[id] then
+        local left=math.min(needed,surplus[id] or 0)
+        needed=needed-left;surplus[id]=(surplus[id] or 0)-left
+        if needed>0 then
+          local crafts=math.ceil(needed/sub.yield)
+          if not expand(sub,crafts) then path[r.output]=nil;return false end
+          surplus[id]=surplus[id]+crafts*sub.yield-needed
+          steps[id]=(steps[id] or 0)+crafts
+        end
+      else raw[id]=(raw[id] or 0)+needed end
+    end
+    path[r.output]=nil;return true
+  end
+  if not recipe.output or not expand(recipe,batches) or not next(steps) then return end
+  local total=0
+  for id,n in pairs(raw) do
+    local value=M.craftCost(id,n)
+    if not value then return {steps=steps} end
+    total=total+value
+  end
+  return {cost=total,steps=steps}
+end
+
 local producing={}
 function M.startCast(spell)
   local a=M.account();local key='s'..tostring(spell);local r=a.recipes[key]
@@ -285,6 +325,7 @@ function M.startMaterial(id,order)
   else
     local key=order and order.key and order.key.itemID==id and order.key or C_AuctionHouse.MakeItemKey(id)
     M.quote.key=key
+    M.quote.max=order and order.cap or M.craftCost(id,1) or 0
     C_AuctionHouse.SendSearchQuery(key,{},false)
   end
   return true
@@ -299,7 +340,7 @@ function M.materialOffer(key)
   for i=1,C_AuctionHouse.GetNumItemSearchResults(key) do
     local r=C_AuctionHouse.GetItemSearchResultInfo(key,i)
     if r and r.itemKey and r.itemKey.itemID==q.id and (r.quantity or 1)==1 and not r.containsOwnerItem and not r.containsAccountItem and
-       r.buyoutAmount and r.buyoutAmount>0 and r.buyoutAmount<=(q.direct and q.max or M.craftCost(q.id,1) or 0) and (not best or r.buyoutAmount<best.buyoutAmount) then best=r;if q.direct then q.link=r.itemLink or (C_AuctionHouse.GetItemSearchResultItemLink and C_AuctionHouse.GetItemSearchResultItemLink(key,i)) end end
+       r.buyoutAmount and r.buyoutAmount>0 and r.buyoutAmount<=(q.direct and q.max or ForeverMarketSpendable(true)) and (not best or r.buyoutAmount<best.buyoutAmount) then best=r;if q.direct then q.link=r.itemLink or (C_AuctionHouse.GetItemSearchResultItemLink and C_AuctionHouse.GetItemSearchResultItemLink(key,i)) end end
   end
   return best
 end
@@ -312,7 +353,7 @@ function M.confirmMaterial()
   if q.direct and M.groupPurchaseAllowed and not M.groupPurchaseAllowed(q.id,M.group(q.id),q.total/(q.key and 1 or q.n),true) then
     M.cancelMaterial();return nil,'Group shopping ceiling changed'
   end
-  if f.pending or GetTime()-q.at>=9 or q.total>q.max or q.total>ForeverMarketSpendable(true)
+  if f.pending or GetTime()-q.at>=9 or (q.direct and q.total>q.max) or q.total>ForeverMarketSpendable(true)
       or not q.direct and q.n~=M.missing(q.id,M.materials()[q.id] or 0) then
     M.cancelMaterial();return nil,'Fund, quantity or price changed'
   end
@@ -320,7 +361,8 @@ function M.confirmMaterial()
     local r=M.account().recipes[key]
     if not q.direct and (M.inputs(r,n) or {})[q.id] then
       local e=M.estimate(r,n)
-      if not e or e.profit<=0 or e.extra<=0 then M.cancelMaterial();return nil,'Review craft profitability' end
+      local extraCost=math.max(0,q.total-q.max)
+      if not e or e.profit<=extraCost or e.extra<=extraCost then M.cancelMaterial();return nil,'Review craft profitability' end
     end
   end
   if q.key then
