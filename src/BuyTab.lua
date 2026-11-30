@@ -190,6 +190,9 @@ local function groupCandidates(batchKeys)
   if #unknown>0 then categories[#categories+1]={items=unknown} end
   leads={}
 end
+local function worthVerifying(lead,price,cash)
+  return price and price>0 and price<=cash and (math.floor(lead.ref*.9)-2)*ForeverMarketKeepBP()>=price*(10000+ForeverMarketMarginBP())
+end
 local function finishCategory(fallback)
   local group=browse
   browse=nil
@@ -198,8 +201,9 @@ local function finishCategory(fallback)
       group.retried=true;group.count=nil;group.processed=nil;group.more=nil
       categories[#categories+1]=group
     else
-      for _,lead in ipairs(group.items) do rememberFailure(lead) end
-      unanswered=unanswered+#group.items
+      for _,lead in ipairs(group.items) do
+        if not (group.early and group.early[lead.id]) then rememberFailure(lead);unanswered=unanswered+1 end
+      end
     end
     browseFallback=browseFallback+1;scanWake=true;return
   end
@@ -207,9 +211,11 @@ local function finishCategory(fallback)
   local cash=scanCash()
   for _,lead in ipairs(group.items) do
     local price=group.prices[lead.id]
-    if fallback or price==0 then
+    if group.early and group.early[lead.id] then
+      -- This lead already went to the detail queue from a partial page.
+    elseif fallback or price==0 then
       picks[#picks+1]=lead
-    elseif price and price<=cash and (math.floor(lead.ref*.9)-2)*ForeverMarketKeepBP()>=price*(10000+ForeverMarketMarginBP()) then
+    elseif worthVerifying(lead,price,cash) then
       lead.browseRank=lead.ref/price
       picks[#picks+1]=lead
     else
@@ -245,25 +251,40 @@ local function browseResults(added,page)
   elseif not added then
     browse.prices={}
   end
+  local full=api.HasFullBrowseResults()
+  local early,edge
+  local cash=not full and scanCash()
   for i=first,#rows do
     local r=rows[i]
     local id=r.itemKey and r.itemKey.itemID
     if id and (r.minPrice or 0)>0 and (r.totalQuantity or 0)>0 then ForeverMarketObserve(ForeverMarketHistoryKey(r.itemKey),r.minPrice,r.totalQuantity) end
     if id and browse.byId[id] then
       local price=r.minPrice or 0
+      local lead=browse.byId[id]
+      if not (browse.early and browse.early[id]) and price>0 and (not browse.prices[id] or price<=browse.prices[id]) and ((r.itemKey.itemLevel or 0)>0 or (r.itemKey.itemSuffix or 0)~=0) then
+        lead.browseKey=r.itemKey
+      end
+      if not full and not (browse.early and browse.early[id]) and (r.totalQuantity or 0)>0 and worthVerifying(lead,price,cash) then
+        local spread=lead.ref/price
+        if not edge or spread>edge then early,edge=lead,spread end
+      end
       browse.prices[id]=math.min(browse.prices[id] or price,price)
     end
   end
   browse.processed=#results
-  if api.HasFullBrowseResults() then finishCategory(false)
+  if full then finishCategory(false)
   elseif #results>(browse.count or -1) then
     browse.count=#results;browse.more=true;scanWake=true
+    if early then
+      browse.early=browse.early or {};browse.early[early.id]=true
+      leads[#leads+1]=early
+    end
   end
 end
 local function advanceCategory()
   if browse then
     scanWait='Waiting for category results'
-    if GetTime()-browse.sent>8 then finishCategory(true)
+    if not browse.more and GetTime()-browse.sent>8 then finishCategory(true)
     elseif browse.more and api.IsThrottledMessageSystemReady() then
       browse.more=false;browse.sent=GetTime()
       if not pcall(api.RequestMoreBrowseResults) then finishCategory(true) end
@@ -977,6 +998,7 @@ local function inspectItems(key)
   local lead=search
   if not lead or not key or not lead.searchKey or key.itemID~=lead.searchKey.itemID or
      (key.battlePetSpeciesID or 0)~=(lead.searchKey.battlePetSpeciesID or 0) then return end
+  if lead.browseKey and ((key.itemLevel or 0)~=(lead.browseKey.itemLevel or 0) or (key.itemSuffix or 0)~=(lead.browseKey.itemSuffix or 0)) then return end
   local count=api.GetNumItemSearchResults(key)
   if api.HasFullItemSearchResults and not api.HasFullItemSearchResults(key) then
     if api.RequestMoreItemSearchResults and count>(lead.pageCount or 0) then
@@ -1025,6 +1047,11 @@ local function inspectItems(key)
     end
   end
   if waiting and not best then lead.waitKey=key;return end
+  -- Try the cheapest exact variant first. Retain the broad fallback for
+  -- differently priced suffixes when this variant has no flip.
+  if not best and lead.browseKey and api.SendSellSearchQuery then
+    lead.browseKey=nil;leads[#leads+1]=lead;search=nil;scanWake=true;return
+  end
   retire(lead.id,'No qualifying buyout')
   if best and itemConfirmation then verified[lead.id]=best elseif watchScan then watchAlerts[lead.id]=nil end
   retryPool[lead.id]=nil
@@ -1034,10 +1061,11 @@ local recheckedLast=false
 local function tick(refreshUI)
   if waitingSince then
     local data,state=ForeverMarketSnapshot()
-    if not data and (state=='pending' or state=='throttled') and GetTime()-waitingSince<3 then
+    local grace=supportsBrowse() and .15 or 3
+    if not data and (state=='pending' or state=='throttled') and GetTime()-waitingSince<grace then
       updateReport(state);note('Receiving market snapshot...');detail:SetText('');return
     end
-    awaitingBulk=not data and state=='pending';nextBulkCheck=GetTime()+1
+    awaitingBulk=not data and (state=='pending' or state=='throttled');nextBulkCheck=GetTime()+1
     waitingSince=nil;report.source=data and "bulk" or "browse";report.snapshotStatus=state or (data and "ready" or "unavailable");candidates(false,data)
   end
   if awaitingBulk and not search and not browse and not quote and not fund().pending and GetTime()>=nextBulkCheck then
@@ -1079,13 +1107,15 @@ local function tick(refreshUI)
   if search and search.waitKey and refreshUI then inspectItems(search.waitKey) end
   if search and search.waitItem and refreshUI then inspect(search.id) end
   if search and GetTime()-lastSearch>8 then
+    report.timeouts=(report.timeouts or 0)+1
+    search.browseKey=nil
     if search.retried then rememberFailure(search);retire(search.id,'No live response');if not search.recheck then unanswered=unanswered+1 end
     else search.retried=true;leads[#leads+1]=search end
     search=nil
   end
   scanWait=nil
   if not search and not quote and not fund().pending and scanCash()>0 and cursor>#leads then advanceCategory() end
-  if not browse and not search and not quote and not fund().pending and scanCash()>0 and cursor<=#leads then
+  if (not browse or browse.more) and not search and not quote and not fund().pending and scanCash()>0 and cursor<=#leads then
     if not api.IsThrottledMessageSystemReady() then
       scanWait='Waiting for the auction house'
       if refreshUI then render() end
@@ -1093,7 +1123,7 @@ local function tick(refreshUI)
     end
     local lead=leads[cursor]
     cursor=cursor+1
-    local key=lead.id<0 and api.MakeItemKey(82800,nil,nil,-lead.id) or api.MakeItemKey(lead.id)
+    local key=lead.browseKey or (lead.id<0 and api.MakeItemKey(82800,nil,nil,-lead.id) or api.MakeItemKey(lead.id))
     local info=api.GetItemKeyInfo and api.GetItemKeyInfo(key)
     if api.GetItemKeyInfo and not info then
       scanWait='Loading item '..lead.id
@@ -1105,7 +1135,7 @@ local function tick(refreshUI)
       search=lead;lastSearch=GetTime()
       lead.searchKey=key;lead.waitKey=nil
       local single=info and info.isCommodity==false
-      local send=single and api.SendSellSearchQuery or api.SendSearchQuery
+      local send=single and not lead.browseKey and api.SendSellSearchQuery or api.SendSearchQuery
       requests=(requests or 0)+1
       send(key,{{sortOrder=single and 4 or 0,reverseSort=false}},true)
     end
@@ -1244,7 +1274,7 @@ local function create()
       investScan=false;watchScan='market';watchAlerts={};watchAgain=GetTime()+60;start()
     end)
     option(5,'Craft materials','Open the shopping list for your crafts.',ForeverMarketTools.openMaterials)
-    option(7,'Vendor deals','Check all snapshot items for merchant profit.',function()
+    option(7,'Vendor deals','Find live buyouts below merchant value.',function()
       if fund().pending then note('Waiting for purchase confirmation.');return end
       if running then updateReport('stopped') end
       running=false;watchScan=false;benchmarkQueue=nil;benchmarkCash=nil;search=nil;browse=nil
@@ -1275,6 +1305,7 @@ local function create()
   end)
   local scanElapsed,uiElapsed=0,0
   panel:SetScript('OnUpdate',function(_,dt)
+    if ForeverMarketTools and ForeverMarketTools.liveVendorOpen and ForeverMarketTools.liveVendorOpen() then return end
     scanElapsed=scanElapsed+dt
     uiElapsed=uiElapsed+dt
     if scanElapsed<.1 and not scanWake then return end

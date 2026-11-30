@@ -343,14 +343,14 @@ function M.cancelMaterial(reason,remove)
   if not q.key then C_AuctionHouse.CancelCommoditiesPurchase() end
   if reason and q.notify then q.notify(q,reason,remove) end
 end
-function M.materialOffer(key)
-  local q=M.quote
+function M.materialOffer(key,order,auctionID)
+  local q=order or M.quote
   if not q or not q.key or not key or key.itemID~=q.id then return end
   local best,bestLink,bestValue,loading
   for i=1,C_AuctionHouse.GetNumItemSearchResults(key) do
     local r=C_AuctionHouse.GetItemSearchResultInfo(key,i)
     if r and r.itemKey and r.itemKey.itemID==q.id and (r.quantity or 1)==1 and not r.containsOwnerItem and not r.containsAccountItem and
-       r.auctionID and r.buyoutAmount and r.buyoutAmount>0 and (not best or r.buyoutAmount<best.buyoutAmount) then
+       r.auctionID and (not auctionID or r.auctionID==auctionID) and r.buyoutAmount and r.buyoutAmount>0 and (not best or r.buyoutAmount<best.buyoutAmount) then
       local link=r.itemLink or (C_AuctionHouse.GetItemSearchResultItemLink and C_AuctionHouse.GetItemSearchResultItemLink(key,i))
       local value
       if q.vendorOnly and link then value=select(11,C_Item.GetItemInfo(link)) end
@@ -363,7 +363,7 @@ function M.materialOffer(key)
   return best,bestLink,bestValue,loading
 end
 -- A snapshot identifies a candidate. Only the live total can enable Buy.
-local function vendorLimit(q,total)
+function M.vendorLimit(q,total)
   if total>ForeverMarketSpendable(true) then return 'Insufficient trading cash for the live offer.' end
   if total>q.max then return 'Above your maximum purchase price.' end
   local rule=M.restockList and M.restockList()[q.id]
@@ -421,7 +421,7 @@ function M.vendorQuoteEvent(event,arg,total)
     q.resultKey,q.auctionID,q.link=arg,offer.auctionID,link
     total,value=offer.buyoutAmount,confirmed
   else return false end
-  local reason=vendorLimit(q,total)
+  local reason=M.vendorLimit(q,total)
   if reason then M.cancelMaterial(reason);return true end
   if not q.total then q.at=GetTime() end
   q.total,q.vendorValue=total,value
@@ -447,7 +447,7 @@ function M.confirmMaterial()
   if q.direct and M.groupPurchaseAllowed and not M.groupPurchaseAllowed(q.id,M.group(q.id),q.total/(q.key and 1 or q.n),true) then
     M.cancelMaterial();return nil,'Group shopping ceiling changed'
   end
-  if f.pending or GetTime()-q.at>=9 or (q.direct and q.total>q.max) or q.total>ForeverMarketSpendable(true)
+  if f.pending or GetTime()>=(q.liveUntil or q.at+9) or (q.direct and q.total>q.max) or q.total>ForeverMarketSpendable(true)
       or not q.direct and q.n~=M.missing(q.id,M.materials()[q.id] or 0) then
     M.cancelMaterial();return nil,'Fund, quantity or price changed'
   end
@@ -461,7 +461,14 @@ function M.confirmMaterial()
   end
   if q.key then
     local key=q.resultKey or q.key
-    local r,link,_,loading=M.materialOffer(key)
+    local r,link,_,loading=M.materialOffer(key,nil,q.liveUntil and q.auctionID)
+    -- Browsing another key can evict the client's previous result cache.
+    -- An unexpired exact buyout still identifies one immutable auction and
+    -- one amount. Only use it when the cache is empty and explicitly partial.
+    if not r and q.liveUntil and not loading and C_AuctionHouse.GetNumItemSearchResults(key)==0
+       and C_AuctionHouse.HasFullItemSearchResults and not C_AuctionHouse.HasFullItemSearchResults(key) then
+      r,link={auctionID=q.auctionID,buyoutAmount=q.total},q.link
+    end
     if not r and q.vendorOnly and not loading and C_AuctionHouse.HasFullItemSearchResults and C_AuctionHouse.HasFullItemSearchResults(key) then
       local reason='Removed: no live buyout below vendor.'
       M.cancelMaterial(reason,true);return nil,reason

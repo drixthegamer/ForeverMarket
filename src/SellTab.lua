@@ -452,6 +452,7 @@ local function lookup(s,attempt)
   return true
 end
 local function tick(_,dt)
+  if ForeverMarketTools and ForeverMarketTools.liveVendorOpen and ForeverMarketTools.liveVendorOpen() then return end
   paintDelay=paintDelay+dt
   delay=delay+dt;if delay<.1 then return end;delay=0
   if pending then

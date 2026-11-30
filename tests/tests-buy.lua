@@ -249,6 +249,9 @@ end
 C_Item.GetItemInfoInstant=function(id)
  return id,nil,nil,'INVTYPE_WEAPON',nil,2,id==2005 and 8 or 7
 end
+local historyWrites=0
+ForeverMarketObserve=function()historyWrites=historyWrites+1 end
+ForeverMarketHistoryKey=function(k)return tostring(k.itemID)end
 local categoriesSent,details={},{}
 local pages,complete,morePages={},false,0
 C_AuctionHouse.SendBrowseQuery=function(query)
@@ -277,6 +280,24 @@ elapsed=elapsed+9;update()
 assert(details[3]==2005,'timed-out category still receives detailed lookup')
 print('PASS: paged sword category, affordable discounts first, expensive and absent items skipped, second category timeout falls back')
 
+-- A discounted exact key on page one should reach the item query before
+-- requesting page two. The ranking and buy checks still run on live data.
+do
+ local original=C_AuctionHouse.SendSearchQuery
+ local exact
+ C_AuctionHouse.SendSearchQuery=function(k)exact=k end
+ panel:OnHide();begin();update()
+ local key={itemID=2002,itemLevel=22,itemSuffix=11}
+ complete=false;pages={{itemKey=key,minPrice=90,totalQuantity=3}}
+ local before=morePages
+ dispatch(nil,'AUCTION_HOUSE_BROWSE_RESULTS_UPDATED');update()
+ assert(exact==key and morePages==before)
+ dispatch(nil,'ITEM_SEARCH_RESULTS_UPDATED',{itemID=2002,itemLevel=19})
+ assert(ForeverMarketDB.lastBuyScan.checked==0)
+ panel:OnHide();C_AuctionHouse.SendSearchQuery=original
+end
+print('PASS: partial category page prioritizes an exact variant before additional browse requests')
+
 -- Replication and Buy use the same scanner entry points as the live UI.
 -- The snapshot contains a cheap singleton and a deep resale tier.
 local bulkCalls,bulkReads,batchCalls=0,0,0
@@ -285,9 +306,7 @@ db={}
 for id=3100,3202 do
  db[tostring(id)]={m=80,h={['99']=100,['98']=100,['97']=100}}
 end
-local historyWrites=0
-ForeverMarketObserve=function()historyWrites=historyWrites+1 end
-ForeverMarketHistoryKey=function(k)return tostring(k.itemID)end
+historyWrites=0
 C_AuctionHouse.ReplicateItems=function()bulkCalls=bulkCalls+1 end
 C_AuctionHouse.GetNumReplicateItems=function()return 3 end
 C_AuctionHouse.GetReplicateItemInfo=function(i)

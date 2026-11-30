@@ -56,9 +56,13 @@ frame:SetScript('OnUpdate',function()
     if GetTime()-job.at>60 then fail("snapshot timed out") end
     return
   end
-  -- Spread row decoding and history writes across frames on busy realms.
+  -- Use available frame time instead of charging 300 rows per frame even on
+  -- fast machines. Check the clock in blocks to keep the hot loop cheap.
+  local profile=debugprofilestop
+  local deadline=profile and profile()+1.5
   if job.index<job.total then
-    for i=job.index,math.min(job.index+299,job.total-1) do
+    local first=job.index
+    for i=first,math.min(first+(deadline and 2047 or 299),job.total-1) do
       local name,_,qty,_,_,_,_,_,_,total,_,_,_,_,_,_,id=api.GetReplicateItemInfo(i)
       if id and id>0 and qty and qty>0 and total and total>0 then
         if name and name ~= '' and not job.named[id] and ForeverMarketRememberAuctionName then
@@ -71,11 +75,12 @@ frame:SetScript('OnUpdate',function()
         job.rows=job.rows+1
       end
       job.index=i+1
+      if deadline and (i-first)%32==31 and profile()>=deadline then break end
     end
     return
   end
   job.books=job.books or {}
-  for i=1,100 do
+  for i=1,(deadline and 512 or 100) do
     local id,levels=next(job.levels,job.lastID)
     if not id then
       if job.rows==0 then fail("no priced rows");return end
@@ -93,5 +98,6 @@ frame:SetScript('OnUpdate',function()
     -- come from keyed browse and live item searches.
     if id~=82800 then ForeverMarketObserve(tostring(id),d.low,d.quantity,d.floorPrice) end
     job.lastID=id
+    if deadline and i%8==0 and profile()>=deadline then break end
   end
 end)

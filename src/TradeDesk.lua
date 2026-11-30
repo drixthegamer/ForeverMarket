@@ -234,7 +234,7 @@ local function vendorPass(state,books,limit)
     end
   end
 end
-local vendorScan
+local vendorScan,live,focus,scopeButton
 local panel,fields,rows,status,pager
 local page,results,watch,vendor,searchIndex=1,{},false,false,0
 local current,previousSnap,usable,scanKey,working,retryInfo
@@ -261,6 +261,7 @@ local function showResults()
   end
   for _,row in ipairs(rows) do
     local q=M.quote;local active=q and q.direct and row.data and q.id==row.data.id
+    if live and row.data and row.data.offer and not active then q=row.data.offer;active=true end
     local caption=vendor and 'Find' or 'Get quote'
     if active then
       if q.total then caption=vendor and 'Buy' or 'Confirm'
@@ -269,21 +270,34 @@ local function showResults()
     local submitting=vendor and pendingVendor and row.data and row.data.id==pendingVendor.id
     if submitting then caption='Buying...' end
     row.shop:SetText(caption)
-    row.shop:SetEnabled(not submitting and (not vendor or not q or q.total~=nil))
+    row.shop:SetEnabled(not submitting and (not vendor or not q or q.total~=nil) and not (live and M.quote and row.data and row.data.id~=M.quote.id))
     row.reviewed=active and q.total and q or nil;row.reviewedTotal=active and q.total or nil
     row.reviewedAuction=active and q.auctionID or nil
     if active and q.total then
       local gain=q.vendorValue and (' / vendor profit '..ForeverMarketCoins(q.vendorValue*q.n-q.total)) or ''
-      ForeverMarketSetItemText(status,'Buy '..q.n..' x '..(q.link or row.data.name)..' for '..ForeverMarketCoins(q.total)..gain)
-      if q.vendorValue then row.price:SetText('Total '..ForeverMarketCoins(q.total)) end
+      if q==M.quote then ForeverMarketSetItemText(status,'Buy '..q.n..' x '..(q.link or row.data.name)..' for '..ForeverMarketCoins(q.total)..gain) end
+      if q.vendorValue then row.price:SetText('Buy '..ForeverMarketCoins(q.total)) end
+    end
+    row.gain:SetShown(live~=nil and row.data~=nil)
+    if live and row.data then
+      row.star:Hide()
+      local profit=active and q.total and q.vendorValue and q.vendorValue*q.n-q.total or (row.data.vendor-row.data.price)
+      local formatCoins=GetCoinTextureString or ForeverMarketCoins
+      row.gain:SetText('+'..formatCoins(profit))
+      if not active then row.price:SetText('Each '..formatCoins(row.data.price)) end
     end
   end
   pager:SetText(page..' / '..pages)
 end
 local function vendorFeedback(q,reason,remove)
+  if live and q.total and not reason and not live.firstBuy then live.firstBuy=GetTime()-live.started end
   if remove then
-    excluded[q.id]=true
-    for i=#results,1,-1 do if results[i].id==q.id then table.remove(results,i) end end
+    if live then
+      for i=#results,1,-1 do local r=results[i];if r.offer==q or (not r.offer and r.id==q.id) then live:remove(r.token) end end
+    else
+      excluded[q.id]=true
+      for i=#results,1,-1 do if results[i].id==q.id then table.remove(results,i) end end
+    end
   end
   if reason then status:SetText(reason);feedbackUntil=GetTime()+7 end
   showResults()
@@ -293,6 +307,7 @@ function M.vendorPurchaseReceipt(id,n,auctionID)
   local p=pendingVendor
   if not p or p.id~=id or p.n~=n or p.auctionID~=auctionID then return end
   pendingVendor=nil
+  if live and p.token then live:remove(p.token) end
   vendorFeedback(p,'Bought '..n..' x '..p.name..'. Collect your item from auction mail.',false)
 end
 local purchaseEvents=CreateFrame('Frame')
@@ -304,6 +319,8 @@ purchaseEvents:SetScript('OnEvent',function()
   end
 end)
 local function search()
+  if live then live:stop();live=nil end
+  scopeButton:SetText('Usable equipment')
   vendorScan=nil
   feedbackUntil=nil
   if M.quote and M.quote.direct then M.cancelMaterial() end
@@ -312,6 +329,19 @@ local function search()
   quality=({poor="0",common="1",uncommon="2",rare="3",epic="4",legendary="5"})[quality] or quality
   if not max or (lv~='' and not integer(tonumber(lv),100)) or (quality~='' and not integer(tonumber(quality),8)) then current=nil;scanKey=nil;results={};showResults();status:SetText('Check level, quality (0–8) and maximum price (e.g. 3g 20s).');return end
   current={term=fields.term:GetText(),max=max,level=tonumber(lv),quality=tonumber(quality),watch=watch,vendor=vendor,usable=usable}
+  if M.newVendorBrowse and vendor and current.term=='' and max==0 and not current.level and not current.quality and not usable and not watch then
+    previousSnap=nil;scanKey=nil;page=1
+    live=M.newVendorBrowse(function()
+      if not live then return end
+      if not M.quote and (not feedbackUntil or GetTime()>=feedbackUntil) then
+        status:SetText(live.interrupted and 'Another search took over. Click Search to restart.' or live:status())
+      end
+      showResults()
+    end,focus)
+    scopeButton:SetText(focus==1 and 'Live: Weapons' or focus==2 and 'Live: Armor' or 'Live: All items')
+    results=live.rows;showResults();status:SetText('Searching live buyouts...')
+    live:tick();return
+  end
   previousSnap=ForeverMarketSnapshot and ForeverMarketSnapshot()
   if previousSnap~=excludedSnapshot or not excluded then excludedSnapshot,excluded=previousSnap,{} end
   current.excluded=vendor and excluded or nil
@@ -351,14 +381,23 @@ function M.openDesk(deferSearch)
       watch,vendor,usable=v[5],v[6],v[7];search()
     end)
     button(panel,10,-55,105,'Watchlist',function()watch=not watch;search();status:SetText(watch and 'Showing watched items' or 'Showing all items')end)
-    button(panel,119,-55,125,'Below vendor',function()vendor=not vendor;search();status:SetText(vendor and 'Vendor deals / confirm the live price before buying.' or 'Vendor filter cleared')end)
+    button(panel,119,-55,125,'Below vendor',function()
+      vendor=not vendor;search()
+      if not live then status:SetText(vendor and 'Vendor deals / confirm the live price before buying.' or 'Vendor filter cleared') end
+    end)
     button(panel,248,-55,108,'Trade groups',function() M.openGroups() end)
-    button(panel,361,-55,136,'Usable equipment',function()usable=not usable;search();status:SetText(usable and 'Only equipment the client marks usable.' or 'All equipment.')end)
+    scopeButton=button(panel,361,-55,136,'Usable equipment',function()
+      if live then
+        if not focus then focus=1 elseif focus==1 then focus=2 else focus=nil end
+        search();return
+      end
+      usable=not usable;search();status:SetText(usable and 'Only equipment the client marks usable.' or 'All equipment.')
+    end)
     button(panel,580,-55,70,'Close',function()panel:Hide()end)
     rows={};for i=1,8 do
       local y=-114-(i-1)*25
       ForeverMarketRowArt(panel,y+5,626,i)
-      local r={name=label(panel,12,y,235),price=label(panel,252,y,158)}
+      local r={name=label(panel,12,y,235),price=label(panel,252,y,158),gain=label(panel,417,y,92)}
       r.star=button(panel,417,y+4,85,'Watch',function()local id=r.data.id;prefs().favorites[id]=not M.favorite(id) or nil;search()end)
       r.shop=button(panel,512,y+4,110,'Shop',function()
         local v=r.data;local q=M.quote
@@ -366,14 +405,24 @@ function M.openDesk(deferSearch)
         r.pressedData=nil
         if not v or changed then return end
         if vendor then feedbackUntil=GetTime()+7 end
+        if live and v.offer then
+          local offer=v.offer
+          if M.quote or pendingVendor then status:SetText('Finish the current purchase first.');return end
+          if GetTime()>=v.expires or r.reviewed~=offer or r.reviewedTotal~=offer.total then
+            live:remove(v.token);showResults();status:SetText('Offer expired. Checking fresh listings.');return
+          end
+          q=offer;q.notify=vendorFeedback;M.quote=q
+        end
         if q and q.direct and q.id==v.id then
           if not q.total then status:SetText('Waiting for the live offer.');return end
-          if tonumber(fields.qty:GetText())~=q.n then M.cancelMaterial();status:SetText('Quantity changed. Get a new quote.');return end
+          if not (live and q.key) and tonumber(fields.qty:GetText())~=q.n then M.cancelMaterial();status:SetText('Quantity changed. Get a new quote.');return end
           if r.reviewed~=q or r.reviewedTotal~=q.total then showResults();return end
           if pendingVendor then status:SetText('Waiting for auction confirmation.');return end
-          if vendor then pendingVendor={id=q.id,n=q.n,name=v.name,auctionID=q.auctionID,at=GetTime()} end
+          if vendor then pendingVendor={id=q.id,n=q.n,name=v.name,token=v.token,auctionID=q.auctionID,at=GetTime()} end
           local ok,why=M.confirmMaterial()
-          if not ok then pendingVendor=nil;status:SetText(why)
+          if not ok then
+            pendingVendor=nil;status:SetText(why)
+            if live and v.offer then live:remove(v.token);if M.quote==q then M.cancelMaterial() end end
           elseif not vendor or pendingVendor then status:SetText('Purchase submitted. Awaiting auction confirmation.') end
           showResults();return
         end
@@ -390,11 +439,23 @@ function M.openDesk(deferSearch)
       r.shop:SetScript('OnMouseDown',function()
         r.pressedData,r.pressedQuote,r.pressedTotal,r.pressedAuction=r.data,r.reviewed,r.reviewedTotal,r.reviewedAuction
       end)
+      r.shop:SetScript('OnEnter',function()
+        local v=r.data
+        if not live or not v or not r.shop:IsVisible() then return end
+        live.hover=v.token;live.hoverUntil=GetTime()+.5
+        if v.offer or pendingVendor or M.quote then return end
+        local n=tonumber(fields.qty:GetText())
+        if not integer(n,9999) or n<1 or n>v.qty then return end
+        local ok=M.startMaterial(v.id,{n=n,cap=math.huge,vendorOnly=true,notify=vendorFeedback})
+        if ok then status:SetText('Checking live total...');showResults() end
+      end)
+      r.shop:SetScript('OnLeave',function()if live then live.hover=nil end end)
       local hit=CreateFrame('Frame',nil,panel);hit:SetPoint('TOPLEFT',10,y+4);hit:SetSize(395,23);hit:EnableMouse(true)
       hit:SetScript('OnEnter',function(self)if r.data then GameTooltip:SetOwner(self,'ANCHOR_RIGHT');GameTooltip:SetHyperlink('item:'..r.data.id);M.explain(GameTooltip,r.data.id)
         if vendor then
           GameTooltip:AddDoubleLine('Vendor pays per item',ForeverMarketCoins(r.data.vendor))
           GameTooltip:AddDoubleLine('Profit at cheapest tier',ForeverMarketCoins((r.data.vendor-r.data.price)*r.data.qty)..' for '..r.data.qty)
+          if live then GameTooltip:AddLine('Live buy cost / vendor profit. Equipment buys one exact listing.') end
         end
         GameTooltip:AddLine("Right-click to set a price alert.")
         local n=tonumber(fields.qty:GetText())
@@ -417,6 +478,7 @@ function M.openDesk(deferSearch)
         local p=pendingVendor;pendingVendor=nil
         vendorFeedback(p,'Purchase unconfirmed. Check auction mail before trying again.',false)
       end
+      if live then live:tick();return end
       if vendorScan and not vendorScan.done and not M.quote then
         local s=vendorScan
         if s.retryAt and GetTime()<s.retryAt then return end
@@ -452,7 +514,7 @@ function M.openDesk(deferSearch)
       else showResults() end
     end)
     hooksecurefunc(AuctionHouseFrame,'SetDisplayMode',function()panel:Hide()end)
-    panel:HookScript('OnHide',function()pendingVendor=nil;if M.quote and M.quote.direct then M.cancelMaterial() end;if M.groupsPanel then M.groupsPanel:Hide() end end)
+    panel:HookScript('OnHide',function()if live then live:stop();live=nil end;pendingVendor=nil;if M.quote and M.quote.direct then M.cancelMaterial() end;if M.groupsPanel then M.groupsPanel:Hide() end end)
   end
   panel:Show();if not deferSearch then search() end
 end
