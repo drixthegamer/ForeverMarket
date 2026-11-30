@@ -320,7 +320,7 @@ function M.startMaterial(id,order)
   local item=C_AuctionHouse.GetItemKeyInfo(C_AuctionHouse.MakeItemKey(id))
   if not item then return nil,'Item data loading' end
   M.cancelMaterial()
-  M.quote={id=id,n=n,max=max,at=GetTime(),direct=order~=nil}
+  M.quote={id=id,n=n,max=max,at=GetTime(),direct=order~=nil,vendorOnly=order and order.vendorOnly}
   if item.isCommodity then C_AuctionHouse.StartCommoditiesPurchase(id,n)
   else
     local key=order and order.key and order.key.itemID==id and order.key or C_AuctionHouse.MakeItemKey(id)
@@ -350,6 +350,14 @@ function M.confirmMaterial()
   local f=ForeverMarketTradingFund()
   local rule=M.restockList and M.restockList()[q.id]
   if rule and rule.cap>0 and q.total>rule.cap*(q.key and 1 or q.n) then M.cancelMaterial();return nil,"Above shopping list price limit" end
+  if q.vendorOnly then
+    local item=q.key and q.link or q.id
+    local value
+    if item and (not q.key or q.link) then value=select(11,C_Item.GetItemInfo(item)) end
+    if not value or value*(q.key and 1 or q.n)<=q.total then
+      M.cancelMaterial();return nil,'Live offer does not beat the confirmed vendor value.'
+    end
+  end
   if q.direct and M.groupPurchaseAllowed and not M.groupPurchaseAllowed(q.id,M.group(q.id),q.total/(q.key and 1 or q.n),true) then
     M.cancelMaterial();return nil,'Group shopping ceiling changed'
   end

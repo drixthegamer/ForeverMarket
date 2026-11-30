@@ -201,6 +201,39 @@ function M.applyGroup(spec)
 end
 function M.group(id) return prefs().groups[id] end
 
+-- The vendor-only view compares one local book per item. Keep unresolved IDs
+-- separate so a cold item cache never forces another pass over the whole AH.
+local function vendorPass(state,books,limit)
+  local function inspect(id)
+    local name,_,_,_,_,_,_,_,_,_,value=C_Item.GetItemInfo(id)
+    if value==nil then return false end
+    local book=books[id]
+    if value>book.low and book.low>0 and book.lowQty>0 then
+      state.matches[#state.matches+1]={id=id,name=name or ('Item '..id),price=book.low,qty=book.lowQty,vendor=value}
+      state.changed=true
+    end
+    return true
+  end
+  for i=1,limit do
+    if not state.scanned then
+      local id=next(books,state.cursor)
+      if not id then state.scanned=true;state.index=1;return end
+      state.cursor=id
+      if not inspect(id) then state.pending[#state.pending+1]=id end
+    else
+      local id=state.pending[state.index]
+      if not id then
+        state.pending=state.remaining;state.remaining={};state.index=1
+        state.retryAt=GetTime()+1
+        state.done=#state.pending==0 or GetTime()>=state.deadline
+        return
+      end
+      if not inspect(id) then state.remaining[#state.remaining+1]=id end
+      state.index=state.index+1
+    end
+  end
+end
+local vendorScan
 local panel,fields,rows,status,pager
 local page,results,watch,vendor,searchIndex=1,{},false,false,0
 local current,previousSnap,usable,scanKey,working,retryInfo
@@ -221,6 +254,7 @@ local function showResults()
   for i,row in ipairs(rows) do
     local r=results[(page-1)*#rows+i];row.data=r
     ForeverMarketSetItemText(row.name,r and r.name or '');row.price:SetText(r and ForeverMarketCoins(r.price)..' x '..r.qty or '')
+    if r and vendor then row.price:SetText('Gain '..ForeverMarketCoins(r.vendor-r.price)..' each') end
     row.star:SetShown(r~=nil);row.shop:SetShown(r~=nil);row.star:SetText(r and M.favorite(r.id) and 'Unwatch' or 'Watch')
   end
   for _,row in ipairs(rows) do
@@ -234,18 +268,26 @@ local function showResults()
   pager:SetText(page..' / '..pages)
 end
 local function search()
+  vendorScan=nil
   if M.quote and M.quote.direct then M.cancelMaterial() end
   local max=M.goldInput(fields.max:GetText())
   local lv,quality=fields.level:GetText(),fields.quality:GetText():lower()
   quality=({poor="0",common="1",uncommon="2",rare="3",epic="4",legendary="5"})[quality] or quality
   if not max or (lv~='' and not integer(tonumber(lv),100)) or (quality~='' and not integer(tonumber(quality),8)) then current=nil;scanKey=nil;results={};showResults();status:SetText('Check level, quality (0–8) and maximum price (e.g. 3g 20s).');return end
   current={term=fields.term:GetText(),max=max,level=tonumber(lv),quality=tonumber(quality),watch=watch,vendor=vendor,usable=usable}
+  vendorScan=nil
   previousSnap=ForeverMarketSnapshot and ForeverMarketSnapshot()
+  if vendor and current.term=='' and max==0 and not current.level and not current.quality and not usable and not watch and previousSnap then
+    vendorScan={pending={},remaining={},matches={},deadline=GetTime()+20}
+    results=vendorScan.matches;scanKey=nil;page=1;showResults()
+    status:SetText('Checking snapshot prices against vendor values...')
+    return
+  end
   working,scanKey=M.findOffers(current,previousSnap,{},nil,120)
   results=scanKey and {} or working;retryInfo=GetTime()+5;M.refreshItems=nil;page=1;showResults()
   status:SetText(scanKey and 'Searching market snapshot...' or previousSnap and (#results..' matches / snapshot '..math.floor((GetTime()-previousSnap.at)/60)..' min old. Quote checks live supply.') or 'Waiting for market snapshot. Run Market Scan if replication is unavailable.')
 end
-function M.openDesk()
+function M.openDesk(deferSearch)
   if not panel then
     panel=CreateFrame('Frame',nil,AuctionHouseFrame,'BackdropTemplate');panel:SetPoint('TOPLEFT',14,-58);panel:SetPoint('BOTTOMRIGHT',-12,39)
     panel:SetFrameLevel(AuctionHouseFrame:GetFrameLevel()+50);panel:EnableMouse(true);panel:SetBackdrop({bgFile='Interface\\DialogFrame\\UI-DialogBox-Background-Dark'});panel:SetBackdropColor(.1,.09,.08,1)
@@ -282,6 +324,8 @@ function M.openDesk()
       r.star=button(panel,417,y+4,85,'Watch',function()local id=r.data.id;prefs().favorites[id]=not M.favorite(id) or nil;search()end)
       r.shop=button(panel,512,y+4,110,'Shop',function()
         local v=r.data;local q=M.quote
+        if not v or r.pressedData and r.pressedData~=v then r.pressedData=nil;return end
+        r.pressedData=nil
         if q and q.direct and q.id==v.id then
           if not q.total then status:SetText('Waiting for the live offer.');return end
           if tonumber(fields.qty:GetText())~=q.n then M.cancelMaterial();status:SetText('Quantity changed. Get a new quote.');return end
@@ -292,11 +336,17 @@ function M.openDesk()
         if not integer(n,9999) or n<1 then status:SetText('Enter a whole purchase quantity.');return end
         local info=C_AuctionHouse.GetItemKeyInfo(C_AuctionHouse.MakeItemKey(v.id))
         if info and not info.isCommodity and n~=1 then status:SetText('Select one individually listed item at a time.');return end
-        local ok,why=M.startMaterial(v.id,{n=n,cap=v.price})
+        local ok,why=M.startMaterial(v.id,{n=n,cap=v.price,vendorOnly=vendor})
         status:SetText(ok and 'Checking live offer. Review the total, then confirm.' or why);showResults()
       end)
+      r.shop:SetScript('OnMouseDown',function()r.pressedData=r.data end)
       local hit=CreateFrame('Frame',nil,panel);hit:SetPoint('TOPLEFT',10,y+4);hit:SetSize(395,23);hit:EnableMouse(true)
-      hit:SetScript('OnEnter',function(self)if r.data then GameTooltip:SetOwner(self,'ANCHOR_RIGHT');GameTooltip:SetHyperlink('item:'..r.data.id);M.explain(GameTooltip,r.data.id);GameTooltip:AddLine("Right-click to set a price alert.")
+      hit:SetScript('OnEnter',function(self)if r.data then GameTooltip:SetOwner(self,'ANCHOR_RIGHT');GameTooltip:SetHyperlink('item:'..r.data.id);M.explain(GameTooltip,r.data.id)
+        if vendor then
+          GameTooltip:AddDoubleLine('Vendor pays per item',ForeverMarketCoins(r.data.vendor))
+          GameTooltip:AddDoubleLine('Profit at cheapest tier',ForeverMarketCoins((r.data.vendor-r.data.price)*r.data.qty)..' for '..r.data.qty)
+        end
+        GameTooltip:AddLine("Right-click to set a price alert.")
         local n=tonumber(fields.qty:GetText())
         if n and n>=1 and n==math.floor(n) then
           local tiers={};local cost=M.cost(r.data.id,n,tiers)
@@ -313,6 +363,23 @@ function M.openDesk()
     for _,e in pairs(fields) do e:SetScript('OnEnterPressed',function(self)self:ClearFocus();search()end) end
     local elapsed=0
     panel:SetScript('OnUpdate',function(_,dt)
+      if vendorScan and not vendorScan.done and not M.quote then
+        local s=vendorScan
+        if s.retryAt and GetTime()<s.retryAt then return end
+        vendorPass(s,previousSnap.books,200)
+        if s.changed then
+          table.sort(results,function(a,b)
+            local x,y=(a.vendor-a.price)*a.qty,(b.vendor-b.price)*b.qty
+            if x==y then return a.id<b.id end
+            return x>y
+          end)
+          s.changed=nil;showResults()
+        end
+        status:SetText(('%d below vendor / snapshot %dm old / %s'):format(#results,
+          math.max(0,math.floor((GetTime()-previousSnap.at)/60)),s.done and
+          (#s.pending>0 and (#s.pending..' vendor prices unavailable') or 'complete') or 'checking item data'))
+        return
+      end
       if scanKey and current then
         working,scanKey=M.findOffers(current,previousSnap,working,scanKey,120)
         if not scanKey then results=working;showResults();status:SetText(#results..' matches / quote checks live supply.') end
@@ -320,8 +387,12 @@ function M.openDesk()
       end
       elapsed=elapsed+dt;if elapsed<1 then return end;elapsed=0
       local snap=ForeverMarketReadySnapshot and ForeverMarketReadySnapshot()
-      if snap and snap~=previousSnap and not M.quote then search()
-      elseif snap and current and retryInfo and GetTime()>=retryInfo and M.refreshItems and not M.quote then
+      if vendor and current and not previousSnap and not snap and not M.quote and ForeverMarketSnapshot then
+        local ready,why=ForeverMarketSnapshot()
+        if ready then search()
+        else status:SetText('Waiting for auction snapshot / '..(why or 'pending')) end
+      elseif snap and snap~=previousSnap and not M.quote then search()
+      elseif not vendorScan and snap and current and retryInfo and GetTime()>=retryInfo and M.refreshItems and not M.quote then
         retryInfo=nil;M.refreshItems=nil;working,scanKey=M.findOffers(current,snap,{},nil,120)
         if not scanKey then results=working;showResults() end
       else showResults() end
@@ -329,7 +400,7 @@ function M.openDesk()
     hooksecurefunc(AuctionHouseFrame,'SetDisplayMode',function()panel:Hide()end)
     panel:HookScript('OnHide',function()if M.quote and M.quote.direct then M.cancelMaterial() end;if M.groupsPanel then M.groupsPanel:Hide() end end)
   end
-  panel:Show();search()
+  panel:Show();if not deferSearch then search() end
 end
 function M.openOffer(id,cap)
   M.openDesk()
@@ -337,7 +408,8 @@ function M.openOffer(id,cap)
   vendor=false;usable=false;watch=false;search()
 end
 function M.openVendorDeals()
-  M.openDesk()
+  M.openDesk(true)
+  fields.qty:SetText('1')
   fields.term:SetText('');fields.level:SetText('');fields.quality:SetText('');fields.max:SetText('')
   watch=false;usable=false;vendor=true;search()
 end

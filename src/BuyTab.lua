@@ -1221,7 +1221,7 @@ local function create()
     pausedMarket=nil;watchScan=false;running=false;completed=false;search=nil;browse=nil;clearQuote();fundMessageUntil=0;render()
   end)
   local menu=CreateFrame('Frame',nil,panel,'BackdropTemplate')
-  menu:SetSize(382,207);menu:SetPoint('TOPRIGHT',panel,'TOPRIGHT',-4,-26)
+  menu:SetSize(382,240);menu:SetPoint('TOPRIGHT',panel,'TOPRIGHT',-4,-26)
   menu:SetFrameLevel(panel:GetFrameLevel()+25);menu:EnableMouse(true)
   menu:SetBackdrop({bgFile='Interface\\Buttons\\WHITE8X8',edgeFile='Interface\\Tooltips\\UI-Tooltip-Border',edgeSize=12})
   menu:SetBackdropColor(.10,.08,.06,.99);menu:SetBackdropBorderColor(.67,.55,.34,1);menu:Hide()
@@ -1244,6 +1244,13 @@ local function create()
       investScan=false;watchScan='market';watchAlerts={};watchAgain=GetTime()+60;start()
     end)
     option(5,'Craft materials','Open the shopping list for your crafts.',ForeverMarketTools.openMaterials)
+    option(7,'Vendor deals','Check all snapshot items for merchant profit.',function()
+      if fund().pending then note('Waiting for purchase confirmation.');return end
+      if running then updateReport('stopped') end
+      running=false;watchScan=false;benchmarkQueue=nil;benchmarkCash=nil;search=nil;browse=nil
+      pausedMarket=nil;waitingSince=nil;awaitingBulk=false;clearQuote()
+      ForeverMarketTools.openVendorDeals()
+    end)
     option(6,'Scan report','Print the latest scan details in chat.',function()SlashCmdList.FOREVERMARKET('scanstatus')end)
   end
   scroll=CreateFrame('ScrollFrame','ForeverMarketBuyScroll',panel,'UIPanelScrollFrameTemplate');scroll:SetPoint('TOPLEFT',0,-135);scroll:SetPoint('BOTTOMRIGHT',-26,4)

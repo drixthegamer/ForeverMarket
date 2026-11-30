@@ -392,6 +392,34 @@ assert(transfer:find('bankalt',1,true) and buy==20-slots[1].stackCount)
 M.account().useTransfers=true;assert(M.missing(mat,20)<=buy);M.account().useTransfers=false
 ForeverMarketSnapshot=function()book.at=GetTime();return book end
 M.openDesk();clickManager('Save search');clickManager('Saved');clickManager('Trade groups');clickManager('Back')
+-- Open the real vendor-only desk with a warm snapshot and one cold item.
+-- A profitable first-tier offer should appear before the item cache finishes.
+do
+  local oldInfo,oldSnap=C_Item.GetItemInfo,ForeverMarketSnapshot
+  local reads,books,cold=0,{},true
+  for i=1,7100 do books[i]={low=5,lowQty=4} end
+  books[1].low=4
+  C_Item.GetItemInfo=function(id)
+    reads=reads+1
+    if id==11 and cold then return end
+    return 'Vendor test '..id,nil,nil,nil,nil,nil,nil,nil,nil,nil,id==11 and 15 or 5
+  end
+  ForeverMarketSnapshot=function()return {at=clock,books=books}end
+  local labels,setText={},ForeverMarketSetItemText
+  ForeverMarketSetItemText=function(label,value) labels[label]=value;setText(label,value) end
+  M.openVendorDeals()
+  local desk
+  for _,b in ipairs(buttons) do if b.text=='Below vendor' then desk=b.parent end end
+  local function visibleText(s)
+    for _,value in pairs(labels) do if value==s then return true end end
+  end
+  for i=1,37 do desk.scripts.OnUpdate(desk,.016) end
+  assert(visibleText('Vendor test 1') and not visibleText('Vendor test 2'))
+  cold=false;clock=clock+2;desk.scripts.OnUpdate(desk,.016)
+  assert(visibleText('Vendor test 11') and reads<=7103)
+  print('PASS: 7100 vendor comparisons, strict vendor floor and delayed item data without rescanning')
+  ForeverMarketSetItemText=setText;C_Item.GetItemInfo=oldInfo;ForeverMarketSnapshot=oldSnap;desk:Hide()
+end
 print('PASS: Browse and saved search, vendor arithmetic, group validation, stock cap and duration, transferable stock across characters')
 
 
