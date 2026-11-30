@@ -12,12 +12,26 @@ local Search={}
 Search.__index=Search
 local priceSort={{sortOrder=0,reverseSort=false}}
 local buyoutSort={{sortOrder=4,reverseSort=false}}
-local sections={'Weapons','Armor','All items'}
+-- An empty itemClassFilters list includes every class the server supports.
+-- Category choices only narrow an explicit focused search.
+local scopes={[0]={name='All items'}}
+for _,option in ipairs({{2,'Weapons'},{4,'Armor'},{7,'Trade goods'},{0,'Consumables'},
+    {1,'Containers'},{9,'Recipes'},{15,'Miscellaneous'},{3,'Gems'},{5,'Reagents'},
+    {6,'Ammunition'},{8,'Item enhancements'},{11,'Quivers'},{12,'Quest items'},
+    {13,'Keys'},{16,'Glyphs'},{17,'Battle pets'},{19,'Professions'}}) do
+  local getName=C_Item.GetItemClassInfo or GetItemClassInfo
+  local ok,name
+  if getName then ok,name=pcall(getName,option[1]) end
+  if not getName or (ok and type(name)=='string' and name~='') then
+    scopes[#scopes+1]={classID=option[1],name=name or option[2]}
+  end
+end
+M.vendorScopes=scopes
 local function token(k)
   return table.concat({k.itemID,k.itemLevel or 0,k.itemSuffix or 0,k.battlePetSpeciesID or 0},'/')
 end
 function M.newVendorBrowse(update,focus)
-  local self=setmetatable({rows={},display={},seen={},items={},cold={},queue={},head=1,tail=0,focus=focus,section=focus or 1,
+  local self=setmetatable({rows={},display={},seen={},items={},cold={},queue={},head=1,tail=0,scope=scopes[focus or 0],focus=focus,
     pages=0,checks=0,turns=0,started=GetTime(),update=update},Search)
   active=self
   return self
@@ -29,7 +43,7 @@ function Search:status()
   if self.cash==0 then return 'No spendable trading cash. Check Set fund in Market Buy.' end
   local first=self.firstBuy and (' / first Buy %.1fs'):format(self.firstBuy) or ''
   local timeouts=self.timeouts and (' / '..self.timeouts..' timed out') or ''
-  return ('Live %s / %d pages / %d checked / %d deals%s%s'):format(sections[self.sentSection or self.section],self.pages,self.checks,#self.rows,first,timeouts)
+  return ('Live %s / %d pages / %d checked / %d deals%s%s'):format(self.scope.name,self.pages,self.checks,#self.rows,first,timeouts)
 end
 function Search:remove(k)
   local old=self.display[k]
@@ -45,7 +59,7 @@ function Search:publish(c,price,qty,value,offer,name)
     row={id=c.key.itemID,key=c.key,token=c.token};self.display[c.token]=row
     self.rows[#self.rows+1]=row
   end
-  if offer and row.offer and row.offer.auctionID==offer.auctionID and row.offer.link==offer.link and row.offer.total==price and row.vendor==value then
+  if offer and row.offer and row.offer.auctionID==offer.auctionID and row.offer.link==offer.link and row.offer.total==offer.total and row.offer.n==offer.n and row.vendor==value then
     row.offer.at,row.offer.liveUntil=offer.at,offer.liveUntil
     offer=row.offer
   end
@@ -56,19 +70,36 @@ function Search:publish(c,price,qty,value,offer,name)
 end
 function Search:consider(c)
   local id=c.key.itemID
-  local item=self.items[id]
+  local pet=(c.key.battlePetSpeciesID or 0)>0
+  local itemKey=pet and c.token or id
+  local item=self.items[itemKey]
   if not item then
-    local name,_,_,_,_,_,_,_,_,_,value=C_Item.GetItemInfo(id)
-    if not value then return false end
-    item={name=name,value=value};self.items[id]=item
+    if pet then
+      local info=api.GetItemKeyInfo(c.key)
+      if not info then return false end
+      item={name=info.itemName,value=M.vendorPrice(info.battlePetLink,c.key),maxStack=1,commodity=false}
+    else
+      local name,_,_,level,_,_,_,maxStack,_,_,value=C_Item.GetItemInfo(id)
+      item={name=name,value=value,level=level,maxStack=maxStack or 1}
+    end
+    if item.value==nil then return false end
+    self.items[itemKey]=item
   end
-  if item.value<=c.price or c.price>self.cash then self:remove(c.token);return true end
+  if pet and item.value<=0 then self:remove(c.token);return true end
+  if c.price>self.cash then self:remove(c.token);return true end
+  -- A suffix or scaled item level can change the merchant price of an
+  -- individual listing. Its actual link supplies the final value.
+  local variant=(c.key.itemSuffix or 0)~=0 or (c.key.itemLevel or 0)>0 and c.key.itemLevel~=item.level
+  local possibleLot=item.maxStack>1 and c.quantity>1 and item.value*math.min(item.maxStack,c.quantity)>c.price
+  if item.value<=c.price and not variant and not possibleLot then self:remove(c.token);return true end
   if item.commodity==nil then
     local info=api.GetItemKeyInfo(c.key)
     if not info or info.isCommodity==nil then return false end
     item.commodity=info.isCommodity
   end
+  if item.commodity and item.value<=c.price then self:remove(c.token);return true end
   c.name,c.vendor,c.commodity=item.name,item.value,item.commodity
+  c.queued=true
   self.tail=self.tail+1;self.queue[self.tail]=c
   return true
 end
@@ -79,12 +110,12 @@ function Search:screenPage()
   self.cash=ForeverMarketSpendable(true)
   for i=batch.index,last do
     local b=batch.rows[i];local k=b.itemKey
-    if k and k.itemID and (k.battlePetSpeciesID or 0)==0 and (b.minPrice or 0)>0 and (b.totalQuantity or 0)>0 then
+    if k and k.itemID and (b.minPrice or 0)>0 and (b.totalQuantity or 0)>0 then
       local t=token(k);local prev=self.seen[t]
       local shown=self.display[t]
       if batch.present then batch.present[t]=true end
-      if shown and b.minPrice>shown.price then self:remove(t) end
-      if not prev or prev.price~=b.minPrice or prev.quantity~=b.totalQuantity or now-prev.at>=(self.focus and 1 or 8) then
+      if shown and b.minPrice>(shown.offer and shown.offer.total or shown.price) then self:remove(t) end
+      if not prev or prev.price~=b.minPrice or prev.quantity~=b.totalQuantity or not prev.queued and now-prev.at>=(self.focus and 1 or 8) then
         local c={key=k,token=t,price=b.minPrice,quantity=b.totalQuantity,at=now}
         self.seen[t]=c;self.cold[t]=nil
         if not self:consider(c) then self.cold[t]=c end
@@ -111,19 +142,16 @@ function Search:readPage(added,page)
   self.batch={rows=delta and page or all,index=added and not delta and self.pageCount+1 or 1,present=self.focus and not added and {}}
   self:screenPage()
   self.pages=self.pages+1
-  self.more=not self.focus and self.section==3 and not api.HasFullBrowseResults() and #all>self.pageCount
+  self.more=not self.focus and not api.HasFullBrowseResults() and #all>self.pageCount
   self.pageCount=#all
-  if not self.more then
-    self.section=self.focus or self.section%3+1
-    if self.focus or self.section==1 then self.nextSweep=GetTime()+1 end
-  end
+  if not self.more then self.nextSweep=GetTime()+1 end
   self.wait=nil;self.dirty=true
 end
 -- Some AH pages include bids, own auctions and gear with different suffixes.
 -- Only an exact, affordable, profitable buyout becomes a ready Buy row.
 function Search:readDetail(c,fromCache)
   local id,key=c.key.itemID,c.key
-  local q={id=id,key=key,n=1,max=math.huge,direct=true,vendorOnly=true,at=GetTime()}
+  local q={id=id,key=key,n=1,max=math.huge,direct=true,vendorOnly=true,wholeLot=true,liveBrowse=true,at=GetTime()}
   local full,request,count,found,loading
   if c.commodity then
     count=api.GetNumCommoditySearchResults(id)
@@ -143,10 +171,11 @@ function Search:readDetail(c,fromCache)
   else
     local r,link,value,cold=M.materialOffer(key,q)
     loading=cold
-    if r and not (ForeverMarketTradingFund().itemOrders or {})[r.auctionID] and not M.vendorLimit(q,r.buyoutAmount) then
+    if r then
+      q.n=r.quantity or 1
       q.auctionID,q.link,q.total,q.vendorValue=r.auctionID,link,r.buyoutAmount,value
       q.liveUntil=q.at+20
-      self:publish(c,q.total,1,value,q,link);found=true
+      self:publish(c,math.ceil(q.total/q.n),q.n,value,q,link);found=true
     end
     count=api.GetNumItemSearchResults(key)
     full=api.HasFullItemSearchResults;request=api.RequestMoreItemSearchResults
@@ -192,7 +221,7 @@ function Search:tick()
   if self.wait then
     if now-self.sent<4 then return end
     self.timeouts=(self.timeouts or 0)+1;self.dirty=true
-    if self.wait=='browse' then self.more=false;self.section=self.focus or self.section%3+1 end
+    if self.wait=='browse' then self.more=false end
     self.wait=nil;self.detail=nil
   end
   if api.IsThrottledMessageSystemReady and not api.IsThrottledMessageSystemReady() then return end
@@ -205,6 +234,7 @@ function Search:tick()
     else
       c=self.queue[self.head];self.queue[self.head]=nil;self.head=self.head+1
       if self.seen[c.token]~=c then return end
+      c.queued=nil
     end
     self.turns=self.turns+1;self.detail=c;self.wait='detail';self.sent=now
     local ok
@@ -222,8 +252,7 @@ function Search:tick()
     self.more=false;ok=pcall(api.RequestMoreBrowseResults)
   else
     self.pageCount=0
-    self.sentSection=self.section
-    local class=({2,4})[self.section]
+    local class=self.scope.classID
     self.query={searchString='',filters={},sorts=priceSort,itemClassFilters=class and {{classID=class}} or {}}
     ok=pcall(api.SendBrowseQuery,self.query)
   end

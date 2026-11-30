@@ -264,7 +264,7 @@ local function showResults()
     if live and row.data and row.data.offer and not active then q=row.data.offer;active=true end
     local caption=vendor and 'Find' or 'Get quote'
     if active then
-      if q.total then caption=vendor and 'Buy' or 'Confirm'
+      if q.total then caption=vendor and (q.wholeLot and q.n>1 and ('Buy x'..q.n) or 'Buy') or 'Confirm'
       else caption=vendor and 'Finding...' or 'Quoting' end
     end
     local submitting=vendor and pendingVendor and row.data and row.data.id==pendingVendor.id
@@ -338,7 +338,7 @@ local function search()
       end
       showResults()
     end,focus)
-    scopeButton:SetText(focus==1 and 'Live: Weapons' or focus==2 and 'Live: Armor' or 'Live: All items')
+    scopeButton:SetText('Live: '..live.scope.name)
     results=live.rows;showResults();status:SetText('Searching live buyouts...')
     live:tick();return
   end
@@ -388,8 +388,21 @@ function M.openDesk(deferSearch)
     button(panel,248,-55,108,'Trade groups',function() M.openGroups() end)
     scopeButton=button(panel,361,-55,136,'Usable equipment',function()
       if live then
-        if not focus then focus=1 elseif focus==1 then focus=2 else focus=nil end
-        search();return
+        local scopes=M.vendorScopes
+        local function selectScope(index)
+          focus=index~=0 and index or nil
+          search()
+        end
+        if MenuUtil and MenuUtil.CreateContextMenu then
+          MenuUtil.CreateContextMenu(scopeButton,function(_,menu)
+            for index=0,#scopes do
+              menu:CreateRadio(scopes[index].name,function(i)return (focus or 0)==i end,selectScope,index)
+            end
+          end)
+        else
+          selectScope(((focus or 0)+1)%(#scopes+1))
+        end
+        return
       end
       usable=not usable;search();status:SetText(usable and 'Only equipment the client marks usable.' or 'All equipment.')
     end)
@@ -415,7 +428,7 @@ function M.openDesk(deferSearch)
         end
         if q and q.direct and q.id==v.id then
           if not q.total then status:SetText('Waiting for the live offer.');return end
-          if not (live and q.key) and tonumber(fields.qty:GetText())~=q.n then M.cancelMaterial();status:SetText('Quantity changed. Get a new quote.');return end
+          if not q.wholeLot and tonumber(fields.qty:GetText())~=q.n then M.cancelMaterial();status:SetText('Quantity changed. Get a new quote.');return end
           if r.reviewed~=q or r.reviewedTotal~=q.total then showResults();return end
           if pendingVendor then status:SetText('Waiting for auction confirmation.');return end
           if vendor then pendingVendor={id=q.id,n=q.n,name=v.name,token=v.token,auctionID=q.auctionID,at=GetTime()} end
@@ -428,11 +441,11 @@ function M.openDesk(deferSearch)
         end
         local n=tonumber(fields.qty:GetText())
         if not integer(n,9999) or n<1 then status:SetText('Enter a whole purchase quantity.');return end
-        local info=C_AuctionHouse.GetItemKeyInfo(C_AuctionHouse.MakeItemKey(v.id))
+        local info=C_AuctionHouse.GetItemKeyInfo(v.key or C_AuctionHouse.MakeItemKey(v.id))
         if info and not info.isCommodity and n~=1 then status:SetText('Select one individually listed item at a time.');return end
         local cap=vendor and (current.max>0 and current.max or math.huge) or v.price
         status:SetText('Finding live offer for '..v.name..'...')
-        local ok,why=M.startMaterial(v.id,{n=n,cap=cap,vendorOnly=vendor,notify=vendor and vendorFeedback or nil})
+        local ok,why=M.startMaterial(v.id,{n=n,cap=cap,key=v.key,vendorOnly=vendor,notify=vendor and vendorFeedback or nil})
         if not ok then status:SetText(why) end
         showResults()
       end)
@@ -446,16 +459,18 @@ function M.openDesk(deferSearch)
         if v.offer or pendingVendor or M.quote then return end
         local n=tonumber(fields.qty:GetText())
         if not integer(n,9999) or n<1 or n>v.qty then return end
-        local ok=M.startMaterial(v.id,{n=n,cap=math.huge,vendorOnly=true,notify=vendorFeedback})
+        local ok=M.startMaterial(v.id,{n=n,cap=math.huge,key=v.key,vendorOnly=true,notify=vendorFeedback})
         if ok then status:SetText('Checking live total...');showResults() end
       end)
       r.shop:SetScript('OnLeave',function()if live then live.hover=nil end end)
       local hit=CreateFrame('Frame',nil,panel);hit:SetPoint('TOPLEFT',10,y+4);hit:SetSize(395,23);hit:EnableMouse(true)
-      hit:SetScript('OnEnter',function(self)if r.data then GameTooltip:SetOwner(self,'ANCHOR_RIGHT');GameTooltip:SetHyperlink('item:'..r.data.id);M.explain(GameTooltip,r.data.id)
+      hit:SetScript('OnEnter',function(self)if r.data then GameTooltip:SetOwner(self,'ANCHOR_RIGHT');GameTooltip:SetHyperlink(r.data.offer and r.data.offer.link or 'item:'..r.data.id);M.explain(GameTooltip,r.data.id)
         if vendor then
           GameTooltip:AddDoubleLine('Vendor pays per item',ForeverMarketCoins(r.data.vendor))
-          GameTooltip:AddDoubleLine('Profit at cheapest tier',ForeverMarketCoins((r.data.vendor-r.data.price)*r.data.qty)..' for '..r.data.qty)
-          if live then GameTooltip:AddLine('Live buy cost / vendor profit. Equipment buys one exact listing.') end
+          local lot=r.data.offer
+          local profit=lot and lot.vendorValue*lot.n-lot.total or (r.data.vendor-r.data.price)*r.data.qty
+          GameTooltip:AddDoubleLine('Vendor profit',ForeverMarketCoins(profit)..' for '..r.data.qty)
+          if live then GameTooltip:AddLine('Individually listed auctions sell as one lot. Commodities use your chosen quantity.') end
         end
         GameTooltip:AddLine("Right-click to set a price alert.")
         local n=tonumber(fields.qty:GetText())
@@ -527,7 +542,7 @@ function M.openVendorDeals()
   M.openDesk(true)
   fields.qty:SetText('1')
   fields.term:SetText('');fields.level:SetText('');fields.quality:SetText('');fields.max:SetText('')
-  watch=false;usable=false;vendor=true;search()
+  watch=false;usable=false;vendor=true;focus=nil;search()
 end
 function M.openGroups()
   if not M.groupsPanel then

@@ -39,7 +39,7 @@ local function record(kind,data)
   cursor=#db.events-1; wake=GetTime()+12
 end
 function ForeverMarketItemBought(p)
-  record('purchase',{itemId=p.id,name=p.name,quantity=1,total=p.total,auctionId=p.auctionID})
+  record('purchase',{itemId=p.id,name=p.name,quantity=p.n or 1,total=p.total,auctionId=p.auctionID})
 end
 function ForeverMarketSellDiagnostic(message) record('session',{name='Market Sell: '..tostring(message):sub(1,240)}) end
 local function item(link) return link and tonumber(link:match('item:(%d+)')) end
