@@ -313,36 +313,120 @@ function M.startMaterial(id,order)
   local n=order and order.n or M.missing(id,M.materials()[id] or 0)
   local max=order and order.cap*n or M.craftCost(id,n)
   local rule=M.restockList and M.restockList()[id]
-  if rule and rule.cap>0 and max and max>rule.cap*n then return nil,"Above shopping list price limit" end
-  if order and max and n>0 and M.groupPurchaseAllowed and not M.groupPurchaseAllowed(id,M.group(id),max/n,true) then return nil,'Above group shopping ceiling' end
+  local vendor=order and order.vendorOnly
+  if not vendor and rule and rule.cap>0 and max and max>rule.cap*n then return nil,"Above shopping list price limit" end
+  if not vendor and order and max and n>0 and M.groupPurchaseAllowed and not M.groupPurchaseAllowed(id,M.group(id),max/n,true) then return nil,'Above group shopping ceiling' end
   if n==0 or not max then return nil,'Refresh market supply' end
-  if max>ForeverMarketSpendable(true) then return nil,'Insufficient trading cash' end
+  if not vendor and max>ForeverMarketSpendable(true) then return nil,'Insufficient trading cash' end
   local item=C_AuctionHouse.GetItemKeyInfo(C_AuctionHouse.MakeItemKey(id))
-  if not item then return nil,'Item data loading' end
+  if not item or item.isCommodity==nil then return nil,'Item data loading. Try again.' end
+  if vendor and C_AuctionHouse.IsThrottledMessageSystemReady and not C_AuctionHouse.IsThrottledMessageSystemReady() then return nil,'Auction house is busy. Try Find again.' end
   M.cancelMaterial()
-  M.quote={id=id,n=n,max=max,at=GetTime(),direct=order~=nil,vendorOnly=order and order.vendorOnly}
-  if item.isCommodity then C_AuctionHouse.StartCommoditiesPurchase(id,n)
+  local q={id=id,n=n,max=max,at=GetTime(),direct=order~=nil,vendorOnly=vendor,notify=order and order.notify}
+  M.quote=q
+  local ok
+  if item.isCommodity then ok=pcall(C_AuctionHouse.StartCommoditiesPurchase,id,n)
   else
     local key=order and order.key and order.key.itemID==id and order.key or C_AuctionHouse.MakeItemKey(id)
     M.quote.key=key
     M.quote.max=order and order.cap or M.craftCost(id,1) or 0
-    C_AuctionHouse.SendSearchQuery(key,{},false)
+    local send=vendor and C_AuctionHouse.SendSellSearchQuery or C_AuctionHouse.SendSearchQuery
+    ok=pcall(send,key,vendor and {{sortOrder=4,reverseSort=false}} or {},vendor==true)
   end
+  if not ok then M.quote=nil;return nil,'Auction house could not start the lookup. Try again.' end
   return true
 end
-function M.cancelMaterial()
-  if M.quote then local item=M.quote.key;M.quote=nil;if not item then C_AuctionHouse.CancelCommoditiesPurchase() end end
+function M.cancelMaterial(reason,remove)
+  local q=M.quote
+  if not q then return end
+  M.quote=nil
+  if not q.key then C_AuctionHouse.CancelCommoditiesPurchase() end
+  if reason and q.notify then q.notify(q,reason,remove) end
 end
 function M.materialOffer(key)
   local q=M.quote
   if not q or not q.key or not key or key.itemID~=q.id then return end
-  local best
+  local best,bestLink,bestValue,loading
   for i=1,C_AuctionHouse.GetNumItemSearchResults(key) do
     local r=C_AuctionHouse.GetItemSearchResultInfo(key,i)
     if r and r.itemKey and r.itemKey.itemID==q.id and (r.quantity or 1)==1 and not r.containsOwnerItem and not r.containsAccountItem and
-       r.buyoutAmount and r.buyoutAmount>0 and r.buyoutAmount<=(q.direct and q.max or ForeverMarketSpendable(true)) and (not best or r.buyoutAmount<best.buyoutAmount) then best=r;if q.direct then q.link=r.itemLink or (C_AuctionHouse.GetItemSearchResultItemLink and C_AuctionHouse.GetItemSearchResultItemLink(key,i)) end end
+       r.auctionID and r.buyoutAmount and r.buyoutAmount>0 and (not best or r.buyoutAmount<best.buyoutAmount) then
+      local link=r.itemLink or (C_AuctionHouse.GetItemSearchResultItemLink and C_AuctionHouse.GetItemSearchResultItemLink(key,i))
+      local value
+      if q.vendorOnly and link then value=select(11,C_Item.GetItemInfo(link)) end
+      if q.vendorOnly and not value then loading=true
+      elseif (q.vendorOnly and value>r.buyoutAmount) or (not q.vendorOnly and r.buyoutAmount<=(q.direct and q.max or ForeverMarketSpendable(true))) then
+        best,bestLink,bestValue=r,link,value
+      end
+    end
   end
-  return best
+  return best,bestLink,bestValue,loading
+end
+-- A snapshot identifies a candidate. Only the live total can enable Buy.
+local function vendorLimit(q,total)
+  if total>ForeverMarketSpendable(true) then return 'Insufficient trading cash for the live offer.' end
+  if total>q.max then return 'Above your maximum purchase price.' end
+  local rule=M.restockList and M.restockList()[q.id]
+  if rule and rule.cap>0 and total>rule.cap*q.n then return 'Above shopping list price limit.' end
+  if M.groupPurchaseAllowed and not M.groupPurchaseAllowed(q.id,M.group(q.id),total/q.n,true) then return 'Above group shopping ceiling.' end
+end
+function M.vendorQuoteEvent(event,arg,total)
+  local q=M.quote
+  if not q or not q.vendorOnly then return false end
+  local api=C_AuctionHouse
+  local value
+  if event=='COMMODITY_PRICE_UPDATED' and not q.key then
+    if q.checkSupply then return true end
+    if not total or total<=0 then M.cancelMaterial('No valid quote. Try Find again.');return true end
+    value=select(11,C_Item.GetItemInfo(q.id))
+    if not value then M.cancelMaterial('Vendor price is loading. Try Find again.');return true end
+    if total>=value*q.n then M.cancelMaterial('Removed: live price meets or exceeds vendor value.',true);return true end
+  elseif event=='COMMODITY_PRICE_UNAVAILABLE' and not q.key then
+    -- Unavailable can also mean the player requested more than remain. Check
+    -- the live book before hiding the item from every quantity in this scan.
+    if not q.checkSupply then
+      q.checkSupply=true;q.total=nil;q.at=GetTime()
+      local ok=pcall(api.SendSearchQuery,api.MakeItemKey(q.id),{{sortOrder=0,reverseSort=false}},true)
+      if not ok then M.cancelMaterial('Lookup unavailable. Try Find again.')
+      elseif q.notify and M.quote==q then q.notify(q,'Checking remaining supply.') end
+    end
+    return true
+  elseif event=='COMMODITY_SEARCH_RESULTS_UPDATED' or event=='COMMODITY_SEARCH_RESULTS_ADDED' then
+    if not q.checkSupply or arg~=q.id then return false end
+    local count=api.GetNumCommoditySearchResults(arg)
+    value=select(11,C_Item.GetItemInfo(q.id))
+    local available=0
+    for i=1,count do
+      local r=api.GetCommoditySearchResultInfo(arg,i)
+      if r and value and r.unitPrice and r.unitPrice>0 and r.unitPrice<value then available=available+math.max(0,(r.quantity or 0)-(r.numOwnerItems or 0)) end
+    end
+    if available>0 then M.cancelMaterial(available<q.n and ('Only '..available..' seen below vendor. Try a smaller quantity.') or 'Supply changed. Try Find again.')
+    elseif not value then M.cancelMaterial('Vendor price is loading. Try Find again.')
+    elseif api.HasFullCommoditySearchResults and api.HasFullCommoditySearchResults(arg) then M.cancelMaterial('Removed: no supply below vendor.',true)
+    elseif api.RequestMoreCommoditySearchResults and count~=(q.pageCount or -1) then q.pageCount=count;api.RequestMoreCommoditySearchResults(arg) end
+    return true
+  elseif event=='ITEM_SEARCH_RESULTS_UPDATED' or event=='ITEM_SEARCH_RESULTS_ADDED' then
+    if not q.key or not arg or arg.itemID~=q.id or (arg.battlePetSpeciesID or 0)~=(q.key.battlePetSpeciesID or 0) then return false end
+    local offer,link,confirmed,loading=M.materialOffer(arg)
+    if not offer then
+      q.total=nil
+      if api.HasFullItemSearchResults and not api.HasFullItemSearchResults(arg) then
+        local count=api.GetNumItemSearchResults(arg)
+        if api.RequestMoreItemSearchResults and count~=(q.pageCount or -1) then q.pageCount=count;api.RequestMoreItemSearchResults(arg) end
+        if M.quote==q and q.notify then q.notify(q,'Checking remaining listings.') end
+      elseif loading then M.cancelMaterial('Item details are loading. Try Find again.')
+      else M.cancelMaterial('Removed: no live buyout below vendor.',true) end
+      return true
+    end
+    q.resultKey,q.auctionID,q.link=arg,offer.auctionID,link
+    total,value=offer.buyoutAmount,confirmed
+  else return false end
+  local reason=vendorLimit(q,total)
+  if reason then M.cancelMaterial(reason);return true end
+  if not q.total then q.at=GetTime() end
+  q.total,q.vendorValue=total,value
+  if q.notify then q.notify(q) end
+  return true
 end
 function M.confirmMaterial()
   local q=M.quote
@@ -354,8 +438,10 @@ function M.confirmMaterial()
     local item=q.key and q.link or q.id
     local value
     if item and (not q.key or q.link) then value=select(11,C_Item.GetItemInfo(item)) end
-    if not value or value*(q.key and 1 or q.n)<=q.total then
-      M.cancelMaterial();return nil,'Live offer does not beat the confirmed vendor value.'
+    if not value then M.cancelMaterial();return nil,'Vendor price is loading. Try Find again.' end
+    if value*(q.key and 1 or q.n)<=q.total then
+      local reason='Removed: live price meets or exceeds vendor value.'
+      M.cancelMaterial(reason,true);return nil,reason
     end
   end
   if q.direct and M.groupPurchaseAllowed and not M.groupPurchaseAllowed(q.id,M.group(q.id),q.total/(q.key and 1 or q.n),true) then
@@ -374,8 +460,15 @@ function M.confirmMaterial()
     end
   end
   if q.key then
-    local r=M.materialOffer(q.key)
-    if not r or r.auctionID~=q.auctionID or r.buyoutAmount~=q.total then M.cancelMaterial();return nil,'Auction changed' end
+    local key=q.resultKey or q.key
+    local r,link,_,loading=M.materialOffer(key)
+    if not r and q.vendorOnly and not loading and C_AuctionHouse.HasFullItemSearchResults and C_AuctionHouse.HasFullItemSearchResults(key) then
+      local reason='Removed: no live buyout below vendor.'
+      M.cancelMaterial(reason,true);return nil,reason
+    end
+    if not r or r.auctionID~=q.auctionID or r.buyoutAmount~=q.total or (q.vendorOnly and link~=q.link) then
+      M.cancelMaterial();return nil,'Auction changed. Find again.'
+    end
     f.itemOrders=f.itemOrders or {}
     if f.itemOrders[r.auctionID] then return nil,'Awaiting auction confirmation' end
     f.itemOrders[r.auctionID]={id=q.id,n=1,total=q.total,auctionID=r.auctionID,craft=true,dep=0,at=time()}

@@ -1319,6 +1319,7 @@ function ForeverMarketFundActivity(kind,e)
   if kind=='purchase' and p and (not p.auctionID or p.auctionID==e.auctionId) and e.itemId==p.id and e.quantity==p.n and e.total and e.total<=p.total then
     if p.auctionID then f.itemOrders[p.auctionID]=nil else f.pending=nil end
     ForeverMarketChangeCash(f,-e.total,'Purchased',e.name)
+    if ForeverMarketTools and ForeverMarketTools.vendorPurchaseReceipt then ForeverMarketTools.vendorPurchaseReceipt(p.id,p.n,p.auctionID) end
     if p.craft and ForeverMarketTools then
       local a=ForeverMarketTools.account();a.transit[p.id]=(a.transit[p.id] or 0)+p.n
       a.materialCosts=a.materialCosts or {}

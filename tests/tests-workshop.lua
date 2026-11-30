@@ -391,6 +391,7 @@ local transfer,buy=M.transferPlan(mat,20)
 assert(transfer:find('bankalt',1,true) and buy==20-slots[1].stackCount)
 M.account().useTransfers=true;assert(M.missing(mat,20)<=buy);M.account().useTransfers=false
 ForeverMarketSnapshot=function()book.at=GetTime();return book end
+loadPart('Workshop');M.openMaterials()
 M.openDesk();clickManager('Save search');clickManager('Saved');clickManager('Trade groups');clickManager('Back')
 -- Open the real vendor-only desk with a warm snapshot and one cold item.
 -- A profitable first-tier offer should appear before the item cache finishes.
@@ -404,7 +405,8 @@ do
     if id==11 and cold then return end
     return 'Vendor test '..id,nil,nil,nil,nil,nil,nil,nil,nil,nil,id==11 and 15 or 5
   end
-  ForeverMarketSnapshot=function()return {at=clock,books=books}end
+  local snapshot={at=clock,books=books}
+  ForeverMarketSnapshot=function()return snapshot end
   local labels,setText={},ForeverMarketSetItemText
   ForeverMarketSetItemText=function(label,value) labels[label]=value;setText(label,value) end
   M.openVendorDeals()
@@ -418,6 +420,76 @@ do
   cold=false;clock=clock+2;desk.scripts.OnUpdate(desk,.016)
   assert(visibleText('Vendor test 11') and reads<=7103)
   print('PASS: 7100 vendor comparisons, strict vendor floor and delayed item data without rescanning')
+  local api=C_AuctionHouse
+  local savedAPI={}
+  for _,k in ipairs({'GetItemKeyInfo','SendSearchQuery','GetNumCommoditySearchResults','GetCommoditySearchResultInfo','HasFullCommoditySearchResults','SendSellSearchQuery','GetNumItemSearchResults','GetItemSearchResultInfo','HasFullItemSearchResults','RequestMoreItemSearchResults','PlaceBid'}) do
+    savedAPI[k]=api[k] or false
+  end
+  local function action(text)
+    for _,b in ipairs(buttons) do
+      if b.parent==desk and b.y==110 and b:IsVisible() and b.text==text then return b end
+    end
+    error('Expected first vendor row to show '..text)
+  end
+  local function press(text)
+    local b=action(text);assert(b.enabled);b.scripts.OnMouseDown();b.scripts.OnClick()
+  end
+  api.GetItemKeyInfo=function()return {isCommodity=true} end
+  local previousConfirms=confirms
+  press('Find');assert(M.quote.id==11 and not action('Finding...').enabled)
+  dispatch('COMMODITY_PRICE_UPDATED',7,7) -- snapshot was 5, vendor pays 15
+  local buy=action('Buy');assert(buy.enabled and M.quote.total==7)
+  buy.scripts.OnMouseDown();dispatch('COMMODITY_PRICE_UPDATED',8,8);buy.scripts.OnClick()
+  assert(confirms==previousConfirms)
+  press('Buy');assert(confirms==previousConfirms+1 and not M.quote)
+  local f=ForeverMarketTradingFund();assert(f.pending.total==8 and not action('Buying...').enabled)
+  ForeverMarketFundActivity('purchase',{itemId=11,quantity=1,total=8,name='Vendor test 11'})
+  assert(not f.pending and action('Find').enabled)
+  press('Find');dispatch('COMMODITY_PRICE_UPDATED',15,15)
+  assert(not M.quote and not visibleText('Vendor test 11') and visibleText('Vendor test 1'))
+  local requested,full=0,false
+  api.SendSearchQuery=function(key)assert(key.itemID==1);requested=requested+1 end
+  api.GetNumCommoditySearchResults=function()return 0 end
+  api.HasFullCommoditySearchResults=function()return full end
+  press('Find');dispatch('COMMODITY_PRICE_UNAVAILABLE')
+  dispatch('COMMODITY_SEARCH_RESULTS_UPDATED',9);assert(M.quote.checkSupply and requested==1)
+  dispatch('COMMODITY_SEARCH_RESULTS_UPDATED',1);assert(M.quote and visibleText('Vendor test 1'))
+  full=true;dispatch('COMMODITY_SEARCH_RESULTS_UPDATED',1)
+  assert(not M.quote and not visibleText('Vendor test 1') and confirms==previousConfirms+1)
+  M.openVendorDeals();for i=1,37 do desk.scripts.OnUpdate(desk,.016) end
+  assert(not visibleText('Vendor test 1') and not visibleText('Vendor test 11'))
+  -- A new snapshot can reintroduce a deal. A silent server may not disprove it.
+  snapshot={at=clock,books=books}
+  M.openVendorDeals();for i=1,37 do desk.scripts.OnUpdate(desk,.016) end
+  press('Find');clock=clock+10
+  for _,f in ipairs(frames) do if f.COMMODITY_PRICE_UPDATED and f.scripts.OnUpdate then f.scripts.OnUpdate(f,.016) end end
+  assert(not M.quote and action('Find').enabled and visibleText('Vendor test 11'))
+  api.GetItemKeyInfo=function()return {isCommodity=false} end
+  local requestedKey,more,gearFull=nil,0,false
+  api.SendSellSearchQuery=function(key)requestedKey=key end
+  api.HasFullItemSearchResults=function()return gearFull end
+  api.RequestMoreItemSearchResults=function()more=more+1 end
+  local gearRows={}
+  api.GetNumItemSearchResults=function()return #gearRows end
+  api.GetItemSearchResultInfo=function(_,i)return gearRows[i] end
+  press('Find');assert(requestedKey.itemID==11)
+  local key={itemID=11,itemLevel=30}
+  dispatch('ITEM_SEARCH_RESULTS_UPDATED',key);assert(more==1 and M.quote)
+  gearFull=true
+  gearRows={{auctionID=881,itemKey=key,buyoutAmount=4,itemLink='item:11:poor'},
+            {auctionID=882,itemKey=key,buyoutAmount=6,itemLink='item:11:good'}}
+  C_Item.GetItemInfo=function(item)
+    local value=({['item:11:poor']=3,['item:11:good']=15})[item] or 15
+    return 'Vendor test '..item,nil,nil,nil,nil,nil,nil,nil,nil,nil,value
+  end
+  dispatch('ITEM_SEARCH_RESULTS_ADDED',key);assert(action('Buy').enabled and M.quote.auctionID==882)
+  table.remove(gearRows);press('Buy');assert(not M.quote and not visibleText('Vendor test 11'))
+  press('Find');key={itemID=1,itemLevel=30};gearRows={{auctionID=883,itemKey=key,buyoutAmount=4,itemLink='item:1'}}
+  dispatch('ITEM_SEARCH_RESULTS_UPDATED',key)
+  local placed=0;api.PlaceBid=function(id,total)assert(id==883 and total==4);placed=placed+1 end
+  press('Buy');assert(placed==1 and not M.quote);f.itemOrders[883]=nil
+  for k,v in pairs(savedAPI) do api[k]=v or nil end
+  print('PASS: vendor Find/Buy, changed price, sold out, partial pages, timeout, exact gear vendor value and no stale purchases')
   ForeverMarketSetItemText=setText;C_Item.GetItemInfo=oldInfo;ForeverMarketSnapshot=oldSnap;desk:Hide()
 end
 print('PASS: Browse and saved search, vendor arithmetic, group validation, stock cap and duration, transferable stock across characters')
@@ -426,7 +498,7 @@ print('PASS: Browse and saved search, vendor arithmetic, group validation, stock
 C_AuctionHouse.GetItemKeyInfo=function()return {isCommodity=true} end
 local oldkeep=M.restockList()[mat]
 M.restockList()[mat]=nil
-loadPart('Workshop');M.openMaterials()
+M.openMaterials()
 local initialConfirms=confirms
 assert(M.startMaterial(mat,{n=2,cap=17}))
 dispatch('COMMODITY_PRICE_UPDATED',18,36)

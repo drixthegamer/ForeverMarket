@@ -128,7 +128,7 @@ function M.findOffers(filter,snap,results,startKey,batch)
   local term=raw:lower()
   for id,b in next,snap and snap.books or {},startKey do
     local price=b.low
-    if price and (not exact or id==exact) and (filter.max==0 or price<=filter.max) and (not filter.watch or M.favorite(id)) then
+    if price and not (filter.excluded and filter.excluded[id]) and (not exact or id==exact) and (filter.max==0 or price<=filter.max) and (not filter.watch or M.favorite(id)) then
       local name,_,quality,ilvl,req,kind,sub,_,equip,_,vendor,classID,subClassID=C_Item.GetItemInfo(id)
       local categoryMatch=not filter.categories
       for _,f in ipairs(filter.categories or {}) do
@@ -205,6 +205,7 @@ function M.group(id) return prefs().groups[id] end
 -- separate so a cold item cache never forces another pass over the whole AH.
 local function vendorPass(state,books,limit)
   local function inspect(id)
+    if state.excluded[id] then return true end
     local name,_,_,_,_,_,_,_,_,_,value=C_Item.GetItemInfo(id)
     if value==nil then return false end
     local book=books[id]
@@ -237,6 +238,7 @@ local vendorScan
 local panel,fields,rows,status,pager
 local page,results,watch,vendor,searchIndex=1,{},false,false,0
 local current,previousSnap,usable,scanKey,working,retryInfo
+local excludedSnapshot,excluded,feedbackUntil,pendingVendor
 local function label(parent,x,y,w,caption)
   local t=parent:CreateFontString(nil,'OVERLAY','GameFontHighlightSmall')
   t:SetWidth(w);t:SetPoint('TOPLEFT',x,y);t:SetJustifyH('LEFT');t:SetWordWrap(false);t:SetText(caption or '');return t
@@ -259,26 +261,62 @@ local function showResults()
   end
   for _,row in ipairs(rows) do
     local q=M.quote;local active=q and q.direct and row.data and q.id==row.data.id
-    row.shop:SetText(active and (q.total and 'Confirm' or 'Quoting') or 'Get quote')
+    local caption=vendor and 'Find' or 'Get quote'
+    if active then
+      if q.total then caption=vendor and 'Buy' or 'Confirm'
+      else caption=vendor and 'Finding...' or 'Quoting' end
+    end
+    local submitting=vendor and pendingVendor and row.data and row.data.id==pendingVendor.id
+    if submitting then caption='Buying...' end
+    row.shop:SetText(caption)
+    row.shop:SetEnabled(not submitting and (not vendor or not q or q.total~=nil))
     row.reviewed=active and q.total and q or nil;row.reviewedTotal=active and q.total or nil
+    row.reviewedAuction=active and q.auctionID or nil
     if active and q.total then
-      ForeverMarketSetItemText(status,'Live offer: '..(q.link or row.data.name)..' x '..(q.key and 1 or q.n)..' / '..ForeverMarketCoins(q.total)..' total')
+      local gain=q.vendorValue and (' / vendor profit '..ForeverMarketCoins(q.vendorValue*q.n-q.total)) or ''
+      ForeverMarketSetItemText(status,'Buy '..q.n..' x '..(q.link or row.data.name)..' for '..ForeverMarketCoins(q.total)..gain)
+      if q.vendorValue then row.price:SetText('Total '..ForeverMarketCoins(q.total)) end
     end
   end
   pager:SetText(page..' / '..pages)
 end
+local function vendorFeedback(q,reason,remove)
+  if remove then
+    excluded[q.id]=true
+    for i=#results,1,-1 do if results[i].id==q.id then table.remove(results,i) end end
+  end
+  if reason then status:SetText(reason);feedbackUntil=GetTime()+7 end
+  showResults()
+end
+-- The fund calls this only after matching a receipt to the submitted order.
+function M.vendorPurchaseReceipt(id,n,auctionID)
+  local p=pendingVendor
+  if not p or p.id~=id or p.n~=n or p.auctionID~=auctionID then return end
+  pendingVendor=nil
+  vendorFeedback(p,'Bought '..n..' x '..p.name..'. Collect your item from auction mail.',false)
+end
+local purchaseEvents=CreateFrame('Frame')
+purchaseEvents:RegisterEvent('COMMODITY_PURCHASE_FAILED')
+purchaseEvents:SetScript('OnEvent',function()
+  if pendingVendor and not pendingVendor.auctionID then
+    local p=pendingVendor;pendingVendor=nil
+    vendorFeedback(p,'Purchase declined. Click Find for a fresh offer.',false)
+  end
+end)
 local function search()
   vendorScan=nil
+  feedbackUntil=nil
   if M.quote and M.quote.direct then M.cancelMaterial() end
   local max=M.goldInput(fields.max:GetText())
   local lv,quality=fields.level:GetText(),fields.quality:GetText():lower()
   quality=({poor="0",common="1",uncommon="2",rare="3",epic="4",legendary="5"})[quality] or quality
   if not max or (lv~='' and not integer(tonumber(lv),100)) or (quality~='' and not integer(tonumber(quality),8)) then current=nil;scanKey=nil;results={};showResults();status:SetText('Check level, quality (0–8) and maximum price (e.g. 3g 20s).');return end
   current={term=fields.term:GetText(),max=max,level=tonumber(lv),quality=tonumber(quality),watch=watch,vendor=vendor,usable=usable}
-  vendorScan=nil
   previousSnap=ForeverMarketSnapshot and ForeverMarketSnapshot()
+  if previousSnap~=excludedSnapshot or not excluded then excludedSnapshot,excluded=previousSnap,{} end
+  current.excluded=vendor and excluded or nil
   if vendor and current.term=='' and max==0 and not current.level and not current.quality and not usable and not watch and previousSnap then
-    vendorScan={pending={},remaining={},matches={},deadline=GetTime()+20}
+    vendorScan={pending={},remaining={},matches={},excluded=excluded,deadline=GetTime()+20}
     results=vendorScan.matches;scanKey=nil;page=1;showResults()
     status:SetText('Checking snapshot prices against vendor values...')
     return
@@ -324,22 +362,34 @@ function M.openDesk(deferSearch)
       r.star=button(panel,417,y+4,85,'Watch',function()local id=r.data.id;prefs().favorites[id]=not M.favorite(id) or nil;search()end)
       r.shop=button(panel,512,y+4,110,'Shop',function()
         local v=r.data;local q=M.quote
-        if not v or r.pressedData and r.pressedData~=v then r.pressedData=nil;return end
+        local changed=r.pressedData and (r.pressedData~=v or r.pressedQuote~=r.reviewed or r.pressedTotal~=r.reviewedTotal or r.pressedAuction~=r.reviewedAuction)
         r.pressedData=nil
+        if not v or changed then return end
+        if vendor then feedbackUntil=GetTime()+7 end
         if q and q.direct and q.id==v.id then
           if not q.total then status:SetText('Waiting for the live offer.');return end
           if tonumber(fields.qty:GetText())~=q.n then M.cancelMaterial();status:SetText('Quantity changed. Get a new quote.');return end
           if r.reviewed~=q or r.reviewedTotal~=q.total then showResults();return end
-          local ok,why=M.confirmMaterial();status:SetText(ok and 'Purchase submitted.' or why);showResults();return
+          if pendingVendor then status:SetText('Waiting for auction confirmation.');return end
+          if vendor then pendingVendor={id=q.id,n=q.n,name=v.name,auctionID=q.auctionID,at=GetTime()} end
+          local ok,why=M.confirmMaterial()
+          if not ok then pendingVendor=nil;status:SetText(why)
+          elseif not vendor or pendingVendor then status:SetText('Purchase submitted. Awaiting auction confirmation.') end
+          showResults();return
         end
         local n=tonumber(fields.qty:GetText())
         if not integer(n,9999) or n<1 then status:SetText('Enter a whole purchase quantity.');return end
         local info=C_AuctionHouse.GetItemKeyInfo(C_AuctionHouse.MakeItemKey(v.id))
         if info and not info.isCommodity and n~=1 then status:SetText('Select one individually listed item at a time.');return end
-        local ok,why=M.startMaterial(v.id,{n=n,cap=v.price,vendorOnly=vendor})
-        status:SetText(ok and 'Checking live offer. Review the total, then confirm.' or why);showResults()
+        local cap=vendor and (current.max>0 and current.max or math.huge) or v.price
+        status:SetText('Finding live offer for '..v.name..'...')
+        local ok,why=M.startMaterial(v.id,{n=n,cap=cap,vendorOnly=vendor,notify=vendor and vendorFeedback or nil})
+        if not ok then status:SetText(why) end
+        showResults()
       end)
-      r.shop:SetScript('OnMouseDown',function()r.pressedData=r.data end)
+      r.shop:SetScript('OnMouseDown',function()
+        r.pressedData,r.pressedQuote,r.pressedTotal,r.pressedAuction=r.data,r.reviewed,r.reviewedTotal,r.reviewedAuction
+      end)
       local hit=CreateFrame('Frame',nil,panel);hit:SetPoint('TOPLEFT',10,y+4);hit:SetSize(395,23);hit:EnableMouse(true)
       hit:SetScript('OnEnter',function(self)if r.data then GameTooltip:SetOwner(self,'ANCHOR_RIGHT');GameTooltip:SetHyperlink('item:'..r.data.id);M.explain(GameTooltip,r.data.id)
         if vendor then
@@ -363,6 +413,10 @@ function M.openDesk(deferSearch)
     for _,e in pairs(fields) do e:SetScript('OnEnterPressed',function(self)self:ClearFocus();search()end) end
     local elapsed=0
     panel:SetScript('OnUpdate',function(_,dt)
+      if pendingVendor and GetTime()-pendingVendor.at>=12 then
+        local p=pendingVendor;pendingVendor=nil
+        vendorFeedback(p,'Purchase unconfirmed. Check auction mail before trying again.',false)
+      end
       if vendorScan and not vendorScan.done and not M.quote then
         local s=vendorScan
         if s.retryAt and GetTime()<s.retryAt then return end
@@ -375,9 +429,9 @@ function M.openDesk(deferSearch)
           end)
           s.changed=nil;showResults()
         end
-        status:SetText(('%d below vendor / snapshot %dm old / %s'):format(#results,
+        if not feedbackUntil or GetTime()>=feedbackUntil then status:SetText(('%d below vendor / snapshot %dm old / %s'):format(#results,
           math.max(0,math.floor((GetTime()-previousSnap.at)/60)),s.done and
-          (#s.pending>0 and (#s.pending..' vendor prices unavailable') or 'complete') or 'checking item data'))
+          (#s.pending>0 and (#s.pending..' vendor prices unavailable') or 'complete') or 'checking item data')) end
         return
       end
       if scanKey and current then
@@ -398,7 +452,7 @@ function M.openDesk(deferSearch)
       else showResults() end
     end)
     hooksecurefunc(AuctionHouseFrame,'SetDisplayMode',function()panel:Hide()end)
-    panel:HookScript('OnHide',function()if M.quote and M.quote.direct then M.cancelMaterial() end;if M.groupsPanel then M.groupsPanel:Hide() end end)
+    panel:HookScript('OnHide',function()pendingVendor=nil;if M.quote and M.quote.direct then M.cancelMaterial() end;if M.groupsPanel then M.groupsPanel:Hide() end end)
   end
   panel:Show();if not deferSearch then search() end
 end

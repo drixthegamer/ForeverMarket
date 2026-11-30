@@ -380,7 +380,7 @@ function M.installItemTooltips()
   end
 end
 local events=CreateFrame('Frame')
-for _,event in ipairs({'PLAYER_LOGIN','COMMODITY_PURCHASE_FAILED','GET_ITEM_INFO_RECEIVED','ITEM_DATA_LOAD_RESULT','ITEM_SEARCH_RESULTS_UPDATED','ITEM_SEARCH_RESULTS_ADDED','AUCTION_HOUSE_SHOW','OWNED_AUCTIONS_UPDATED','TRADE_SKILL_SHOW','TRADE_SKILL_UPDATE','TRADE_SKILL_LIST_UPDATE','CRAFT_SHOW','CRAFT_UPDATE','UNIT_SPELLCAST_START','UNIT_SPELLCAST_SUCCEEDED','COMMODITY_PRICE_UPDATED','COMMODITY_SEARCH_RESULTS_UPDATED','COMMODITY_PRICE_UNAVAILABLE','BAG_UPDATE_DELAYED','COMMODITY_PURCHASE_SUCCEEDED','REPLICATE_ITEM_LIST_UPDATE'}) do pcall(events.RegisterEvent,events,event) end
+for _,event in ipairs({'PLAYER_LOGIN','COMMODITY_PURCHASE_FAILED','GET_ITEM_INFO_RECEIVED','ITEM_DATA_LOAD_RESULT','ITEM_SEARCH_RESULTS_UPDATED','ITEM_SEARCH_RESULTS_ADDED','AUCTION_HOUSE_SHOW','OWNED_AUCTIONS_UPDATED','TRADE_SKILL_SHOW','TRADE_SKILL_UPDATE','TRADE_SKILL_LIST_UPDATE','CRAFT_SHOW','CRAFT_UPDATE','UNIT_SPELLCAST_START','UNIT_SPELLCAST_SUCCEEDED','COMMODITY_PRICE_UPDATED','COMMODITY_SEARCH_RESULTS_UPDATED','COMMODITY_SEARCH_RESULTS_ADDED','COMMODITY_PRICE_UNAVAILABLE','BAG_UPDATE_DELAYED','COMMODITY_PURCHASE_SUCCEEDED','REPLICATE_ITEM_LIST_UPDATE'}) do pcall(events.RegisterEvent,events,event) end
 function M.workshopReceipt(id,quantity)
   if M.workshopPurchase and M.workshopPurchase.id==id then
     M.workshopPurchase=nil
@@ -389,6 +389,7 @@ function M.workshopReceipt(id,quantity)
 end
 local capture,craftCapture,lastBook,nextCheck,redrawAt
 events:SetScript('OnEvent',function(_,event,arg,second,third)
+  if M.vendorQuoteEvent(event,arg,second) then return end
   if event=='PLAYER_LOGIN' then
     M.settings();M.restoreCollected()
     M.installItemTooltips()
@@ -404,8 +405,8 @@ events:SetScript('OnEvent',function(_,event,arg,second,third)
   elseif event=='UNIT_SPELLCAST_START' and arg=='player' then M.startCast(third)
   elseif event=='UNIT_SPELLCAST_SUCCEEDED' and arg=='player' then M.completed(third)
   elseif (event=='ITEM_SEARCH_RESULTS_UPDATED' or event=='ITEM_SEARCH_RESULTS_ADDED') and M.quote and M.quote.key and arg and arg.itemID==M.quote.id and (arg.itemLevel or 0)==(M.quote.key.itemLevel or 0) and (arg.itemSuffix or 0)==(M.quote.key.itemSuffix or 0) and (arg.battlePetSpeciesID or 0)==(M.quote.key.battlePetSpeciesID or 0) then
-    local r=M.materialOffer(arg)
-    if r then M.quote.auctionID=r.auctionID;M.quote.total=r.buyoutAmount;notice:SetText('Live buyout '..money(r.buyoutAmount)..' for one. Review the purchase total.')
+    local r,link=M.materialOffer(arg)
+    if r then M.quote.auctionID=r.auctionID;M.quote.link=link;M.quote.total=r.buyoutAmount;notice:SetText('Live buyout '..money(r.buyoutAmount)..' for one. Review the purchase total.')
     else M.cancelMaterial();notice:SetText('No matching item at the expected price.') end
     render()
   elseif event=='COMMODITY_PRICE_UPDATED' and M.quote and not M.quote.key then
@@ -423,7 +424,7 @@ events:SetScript('OnEvent',function(_,event,arg,second,third)
   elseif event=='COMMODITY_SEARCH_RESULTS_UPDATED' then M.invalidate();render()
   elseif event=='COMMODITY_PURCHASE_FAILED' and M.workshopPurchase and not M.workshopPurchase.auctionID then
     M.workshopPurchase=nil;notice:SetText('Auction house declined the purchase. Click Check for a new quote.');render()
-  elseif event=='COMMODITY_PRICE_UNAVAILABLE' and M.quote then
+  elseif event=='COMMODITY_PRICE_UNAVAILABLE' and M.quote and not M.quote.key then
     M.cancelMaterial();if notice then notice:SetText('Live price unavailable. Click Check again.') end;render()
   elseif event=='BAG_UPDATE_DELAYED' or event=='COMMODITY_PURCHASE_SUCCEEDED' then M.settleCrafts();M.invalidate();render() end
 end)
@@ -439,5 +440,7 @@ events:SetScript('OnUpdate',function()
   end
   if redrawAt and GetTime()>=redrawAt then redrawAt=nil;render() end
   if capture and GetTime()>=capture then capture=nil;M.capture(craftCapture);render() end
-  if M.quote and GetTime()-M.quote.at>=9 then M.cancelMaterial();render() end
+  if M.quote and GetTime()-M.quote.at>=9 then
+    M.cancelMaterial(M.quote.total and 'Live price expired. Click Find again.' or 'No reply from the auction house. Click Find to retry.');render()
+  end
 end)

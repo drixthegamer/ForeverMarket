@@ -44,7 +44,8 @@ Invest compares subsequent bulk quotes against the frozen exit on the next three
 
 Open **Tools** from the manager or type `/fm tools`.
 
-- **Basket** combines shopping requirements for this character and shows quantities already covered, live availability and the cost of a partial fill. Review the quantity and confirm the live quote. **Vendor deals** checks offers against vendor proceeds.
+- **Basket** combines shopping requirements for this character and shows quantities already covered, live availability and the cost of a partial fill. Review the quantity and confirm the live quote.
+- **Market Buy → Scan tools → Vendor deals** compares snapshot prices to merchant values. Choose a quantity and click **Find**. A profitable live offer shows its total cost, vendor profit and a **Buy** button. Sold-out and break-even or higher offers disappear from that snapshot. A timeout leaves the item available to check again.
 - **Mail & bank** lets you choose a known bank alt, reserve quantities and prepare a shipment. Check the draft and send it through the normal mailbox. At the bank, use the withdrawal list to gather missing stock.
 - **Supply plan** compares buying, vendor bundles and crafting with recipes recorded across your characters. Open professions on each crafter and visit banks and merchants to record stock and offers. Save a plan for the craft order and add its auction ingredients to your shopping list.
 - **History** charts seven or thirty days of observed asks, available quantities and your paid sales when available. Shift-click an item name on Market Buy or Sell to open its chart.
