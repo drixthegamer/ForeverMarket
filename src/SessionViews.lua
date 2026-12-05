@@ -200,12 +200,12 @@ function M.renderSessionPage(mode,ui)
     end)
     summary:SetText('Compare '..#r.ids..' sampled items / fund '..coins(r.cash)..' / target '..(r.target/100)..'%')
     if r.comparison then
-      add('Elapsed time',r.elapsed..'s Forever Market / '..r.comparison.elapsed..'s comparison')
+      add('Elapsed time',r.elapsed..'s Forever Universal Market / '..r.comparison.elapsed..'s comparison')
       add('First actionable deal',(r.first and math.floor(r.first)..'s' or 'none')..' FM / '..(r.comparison.first and r.comparison.first..'s' or 'unreported or none'))
       add('Unanswered checks',(r.missed or 0)..' FM / '..tostring(r.comparison.missed or 'unreported'))
       for _,id in ipairs(r.ids) do
         local fm=(r.found or {})[id];local other=r.comparison.found[id]
-        if fm or other then add(name(id),fm and other and 'Both found' or fm and 'Forever Market only' or 'Comparison only / review listing timing') end
+        if fm or other then add(name(id),fm and other and 'Both found' or fm and 'Forever Universal Market only' or 'Comparison only / review listing timing') end
       end
     end
     for _,id in ipairs(r.ids) do add(name(id),'Comparison item ID '..id) end

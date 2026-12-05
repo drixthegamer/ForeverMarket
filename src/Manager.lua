@@ -32,7 +32,7 @@ function M.checkAlert(key,price)
   if price>cap then alerted[id]=nil;return end
   if alerted[id]==cap then return end
   alerted[id]=cap
-  ForeverMarketPrintItemText('Forever Market: '..nameOf(id)..' observed at '..ForeverMarketCoins(price)..'.')
+  ForeverMarketPrintItemText('Forever Universal Market: '..nameOf(id)..' observed at '..ForeverMarketCoins(price)..'.')
 end
 function M.exportList()
   local parts={}

@@ -140,7 +140,7 @@ local function imports()
               end
               add('TSM: '..step.name,coins(price)..' / '..decision(price)..(step.originalSize and ' / stack '..tostring(step.originalSize) or ''))
             end
-            add('Forever Market',coins(fm)..' / '..decision(fm)..' / '..(chosen or why or '')..(side=='sell' and ' / stack '..tostring(settings and settings.size or rule.size or 'default') or ''))
+            add('Forever Universal Market',coins(fm)..' / '..decision(fm)..' / '..(chosen or why or '')..(side=='sell' and ' / stack '..tostring(settings and settings.size or rule.size or 'default') or ''))
           end
         end
         if not (TSM_API and TSM_API.GetCustomPriceValue) then message:SetText('Load TSM to evaluate its original formulas. FM shows its own decisions independently.') end
@@ -549,7 +549,7 @@ function M.openTools(tab,value)
     f=CreateFrame('Frame','ForeverMarketToolsWindow',UIParent,'BasicFrameTemplateWithInset')
     f:SetSize(695,398);f:SetPoint('CENTER');f:SetFrameStrata('DIALOG');f:SetClampedToScreen(true);f:EnableMouse(true);f:SetMovable(true);f:RegisterForDrag('LeftButton')
     f:SetScript('OnDragStart',f.StartMoving);f:SetScript('OnDragStop',f.StopMovingOrSizing)
-    if f.TitleText then f.TitleText:SetText('Forever Market') end
+    if f.TitleText then f.TitleText:SetText('Forever Universal Market') end
     if ForeverMarketPanelArt then ForeverMarketPanelArt(f) end
     for i,tabName in ipairs({'Home','Results','Basket','Mail & bank','Supply plan','History','Farming','Import'}) do
       nav[tabName]=button(12+(i-1)*84,-29,82,tabName,function()selectTab(tabName)end)

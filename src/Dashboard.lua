@@ -182,7 +182,7 @@ local function create(full,detached)
   else p:SetPoint('TOPLEFT',15,-60);p:SetPoint('BOTTOMRIGHT',-18,36) end
   local v={frame=p,full=full,page=1,section='Overview',days=14}
   local title=label(p,16,-14,445,'GameFontNormalLarge')
-  title:SetText(full and 'Forever Market  /  Dashboard' or 'Market analytics')
+  title:SetText(full and 'Forever Universal Market  /  Dashboard' or 'Market analytics')
   if window then button(p,638,-10,61,'Close',function()p:Hide()end) end
   local context=label(p,16,-41,684)
   local nav={}

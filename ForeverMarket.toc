@@ -1,8 +1,9 @@
 ## Interface: 16001
-## Title: Forever Market
+## Title: Forever Universal Market
+## IconTexture: Interface\AddOns\ForeverMarket\Icon
 ## Notes: Auction scanning, bag valuations, resale opportunities and profession planning for WoW Forever.
 ## Author: Tsadd93
-## Version: 1.0.10
+## Version: 1.0.11
 ## OptionalDeps: TradeSkillMaster
 ## SavedVariables: ForeverMarketExport, ForeverMarketDB, ForeverMarketActivity, ForeverMarketActivityExport, ForeverMarketUpdateRequested
 

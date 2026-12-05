@@ -347,7 +347,7 @@ post=function(row)
       if form.Duration and form.Duration.SetDuration then form.Duration:SetDuration(duration(s)) end
       if ForeverMarketFundPost then ForeverMarketFundPost((not s.commodity and ForeverMarketVariant(s.k,s.link)) or s.k.itemID,qty,p,s.deposit,s.k.itemID) end
     end)
-    if not ok then print('Forever Market: review quantity, duration and price on the Sell form. '..tostring(err)) end
+    if not ok then print('Forever Universal Market: review quantity, duration and price on the Sell form. '..tostring(err)) end
     return
   end
   if quantities[s.stackKey] and s.commodity and ForeverMarketTools and ForeverMarketTools.setPosting then
@@ -603,7 +603,7 @@ local function create()
       report('Lookups paused: '..tostring(err))
     end
   end)
-  ForeverMarketTab('ForeverMarketSell',panel,'Market Sell','Forever Market')
+  ForeverMarketTab('ForeverMarketSell',panel,'Market Sell','Forever Universal Market')
 end
 local events=CreateFrame('Frame')
 for _,ev in ipairs({'AUCTION_HOUSE_SHOW','COMMODITY_SEARCH_RESULTS_UPDATED','ITEM_SEARCH_RESULTS_UPDATED','BAG_UPDATE_DELAYED','AUCTION_HOUSE_AUCTION_CREATED','UI_ERROR_MESSAGE','ADDON_ACTION_BLOCKED','ADDON_ACTION_FORBIDDEN'}) do events:RegisterEvent(ev) end

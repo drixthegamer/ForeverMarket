@@ -264,7 +264,7 @@ local function readable(value)
 end
 local function itemValues(tip,id,link,n,bound,k,variant)
   if ForeverMarketHasScan and not ForeverMarketHasScan() then
-    tip:AddLine('Forever Market: run Market Scan at an auctioneer for realm prices.',.75,.75,.75,true)
+    tip:AddLine('Forever Universal Market: run Market Scan at an auctioneer for realm prices.',.75,.75,.75,true)
     return
   end
   local key=k and ForeverMarketHistoryKey(k)
@@ -277,7 +277,7 @@ local function itemValues(tip,id,link,n,bound,k,variant)
     post,at,source=gear.exact,gear.last.at,'Historical ask / matching suffix and level'
   end
   local _,_,_,_,_,_,_,_,_,_,vendor=C_Item.GetItemInfo(link or id)
-  tip:AddDoubleLine('Forever Market',n and ('Each   /   Stack of '..n) or 'Per item',.4,1,.75,.85,.85,.85)
+  tip:AddDoubleLine('Forever Universal Market',n and ('Each   /   Stack of '..n) or 'Per item',.4,1,.75,.85,.85,.85)
   local function line(label,each)
     tip:AddDoubleLine(label,money(each)..(n and ('   /   '..money(each*n)) or ''),1,1,1,1,1,1)
   end

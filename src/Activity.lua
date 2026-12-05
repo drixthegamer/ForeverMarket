@@ -297,9 +297,9 @@ function ForeverMarketLiveSync(enabled)
 end
 function ForeverMarketActivityStatus()
   initialize()
-  if not ForeverMarketLiveSync() then print('Forever Market: '..#ForeverMarketActivity.events..' events. Live desktop sync is off. /fm sync on enables it.');return end
+  if not ForeverMarketLiveSync() then print('Forever Universal Market: '..#ForeverMarketActivity.events..' events. Live desktop sync is off. /fm sync on enables it.');return end
   record('session',{name='Connection test'});wake=GetTime()+30
-  print('|cff65dfc0Forever Market:|r '..#ForeverMarketActivity.events..' events. Sending connection test for 30 seconds.'..(#skipped>0 and (' Unsupported events: '..table.concat(skipped,', ')) or ''))
+  print('|cff65dfc0Forever Universal Market:|r '..#ForeverMarketActivity.events..' events. Sending connection test for 30 seconds.'..(#skipped>0 and (' Unsupported events: '..table.concat(skipped,', ')) or ''))
 end
 for _,ev in ipairs({'PLAYER_LOGIN','AUCTION_HOUSE_SHOW','AUCTION_HOUSE_CLOSED',
   'CHAT_MSG_SYSTEM','UI_ERROR_MESSAGE','MAIL_SHOW','MAIL_CLOSED','MAIL_INBOX_UPDATE','PLAYER_MONEY','PLAYER_LOGOUT','BAG_UPDATE_DELAYED'}) do if not pcall(f.RegisterEvent,f,ev) then skipped[#skipped+1]=ev end end

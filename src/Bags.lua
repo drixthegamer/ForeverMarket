@@ -166,14 +166,14 @@ f:SetScript('OnUpdate',function(_,dt)
 end)
 function ForeverMarketBagToggle(on)
   enabled=on
-  print('|cff65dfc0Forever Market:|r bag markers '..(enabled and 'on. AH = check auction price; ? = scan needed.' or 'off.'))
+  print('|cff65dfc0Forever Universal Market:|r bag markers '..(enabled and 'on. AH = check auction price; ? = scan needed.' or 'off.'))
 end
 if type(ContainerFrameItemButton_OnEnter)=='function' then pcall(hooksecurefunc,'ContainerFrameItemButton_OnEnter',function(button)
   if not enabled or ForeverMarketTools then return end
   local bag,slot=location(button);if not bag then return end
   local state,edge,reason,price=evaluate(bag,slot)
   if not reason then return end
-  GameTooltip:AddLine('Forever Market',.33,1,.70)
+  GameTooltip:AddLine('Forever Universal Market',.33,1,.70)
   GameTooltip:AddLine(reason,1,.85,.50,true)
   if price then GameTooltip:AddLine('Last observed AH ask / item: '..money(price),.8,.8,.8) end
   if edge then GameTooltip:AddLine('Estimated advantage over vendoring / stack: '..(edge<0 and '-' or '')..money(math.abs(edge)),.8,.8,.8) end

@@ -217,7 +217,7 @@ local function assemble(sliced)
   end
   local meta=json({version=1,realm=ForeverMarketDesktopRealm and ForeverMarketDesktopRealm(GetRealmName(),GetCurrentRegion(),UnitFactionGroup('player')) or GetRealmName(),faction=UnitFactionGroup('player'),region=GetCurrentRegion(),exportedAt=time(),gold=GetMoney()})
   ForeverMarketExport=table.concat({meta:sub(1,-2),',"activity":[',table.concat(activity,','),'],"rows":[',table.concat(parts,','),']}'})
-  if announce then print('Forever Market: export ready. Type /reload to save it for the desktop app.');announce=nil end
+  if announce then print('Forever Universal Market: export ready. Type /reload to save it for the desktop app.');announce=nil end
 end
 local f=CreateFrame('Frame')
 local function pump()
@@ -226,7 +226,7 @@ local function pump()
     wanted=nil;worker=coroutine.create(function()assemble(true)end)
   end
   local ok,why=coroutine.resume(worker)
-  if not ok then print('Forever Market export: '..tostring(why)) end
+  if not ok then print('Forever Universal Market export: '..tostring(why)) end
   if not ok or coroutine.status(worker)=='dead' then worker=nil end
   if not worker and not wanted then f:SetScript('OnUpdate',nil) end
 end
@@ -241,38 +241,39 @@ f:SetScript('OnEvent',function(_,event)
   elseif event=='PLAYER_LOGOUT' then assemble(false) end
 end)
 SLASH_FOREVERMARKET1='/fm'
+SLASH_FOREVERMARKET2='/fum'
 local commandHelp={
-  {'/fm, /fm dash, /fm dashboard','Open your dashboard and settings.'},
-  {'/fm help, /fm commands','Show this command list.'},
-  {'/fm sell','Open Market Sell at the auctioneer.'},
-  {'/fm shop','Open saved shopping lists.'},
-  {'/fm rules','Write a buying ceiling or posting floor for an item or group.'},
-  {'/fm references','View and share dated realm price references.'},
-  {'/fm tools, /fm home','Open the market tools hub.'},
-  {'/fm analytics','View your market analytics.'},
-  {'/fm farm','Find items to farm from AH prices or track your routes.'},
-  {'/fm scan','Start a market price scan at the auction house.'},
-  {'/fm scanstatus','Print progress and filtering details for the latest Buy scan.'},
-  {'/fm results','Open market results.'},
-  {'/fm trials','Review scan trials.'},
-  {'/fm watch','Manage watched items.'},
-  {'/fm watchreport','Print recent Watch, Radar and benchmark results.'},
-  {'/fm manage','Manage your auctions while the auction house is open.'},
-  {'/fm preview','Preview your posting plan.'},
-  {'/fm session','Open your selling session.'},
-  {'/fm bags, /fm bags on, /fm bags off','Enable bag markers, or use off to disable them.'},
-  {'/fm benchmark [gold]','Run a benchmark in Market Buy with your fund or a test budget of 1, 5 or 50 gold.'},
-  {'/fm benchlist','Open the saved benchmark item list for import.'},
-  {'/fm export','Prepare market data for the desktop app.'},
-  {'/fm sync, /fm sync on, /fm sync off','Show live desktop sync status, or turn sync on or off.'},
-  {'/fm status','Show auction activity tracking status.'},
-  {'/fm version','Show addon version information.'},
+  {'/fum, /fum dash, /fum dashboard','Open your dashboard and settings.'},
+  {'/fum help, /fum commands','Show this command list.'},
+  {'/fum sell','Open Market Sell at the auctioneer.'},
+  {'/fum shop','Open saved shopping lists.'},
+  {'/fum rules','Write a buying ceiling or posting floor for an item or group.'},
+  {'/fum references','View and share dated realm price references.'},
+  {'/fum tools, /fum home','Open the market tools hub.'},
+  {'/fum analytics','View your market analytics.'},
+  {'/fum farm','Find items to farm from AH prices or track your routes.'},
+  {'/fum scan','Start a market price scan at the auction house.'},
+  {'/fum scanstatus','Print progress and filtering details for the latest Buy scan.'},
+  {'/fum results','Open market results.'},
+  {'/fum trials','Review scan trials.'},
+  {'/fum watch','Manage watched items.'},
+  {'/fum watchreport','Print recent Watch, Radar and benchmark results.'},
+  {'/fum manage','Manage your auctions while the auction house is open.'},
+  {'/fum preview','Preview your posting plan.'},
+  {'/fum session','Open your selling session.'},
+  {'/fum bags, /fum bags on, /fum bags off','Enable bag markers, or use off to disable them.'},
+  {'/fum benchmark [gold]','Run a benchmark in Market Buy with your fund or a test budget of 1, 5 or 50 gold.'},
+  {'/fum benchlist','Open the saved benchmark item list for import.'},
+  {'/fum export','Prepare market data for the desktop app.'},
+  {'/fum sync, /fum sync on, /fum sync off','Show live desktop sync status, or turn sync on or off.'},
+  {'/fum status','Show auction activity tracking status.'},
+  {'/fum version','Show addon version information.'},
 }
 SlashCmdList.FOREVERMARKET=function(msg)
   msg=(msg or ''):lower():match('^%s*(.-)%s*$')
   if msg=='' or msg=='dash' or msg=='dashboard' then ForeverMarketTools.openDashboard()
   elseif msg=='help' or msg=='commands' then
-    print('|cffffd100Forever Market commands|r')
+    print('|cffffd100Forever Universal Market commands|r (/fum or /fm)')
     for _,entry in ipairs(commandHelp) do
       print('|cffffd100'..entry[1]..'|r - '..entry[2])
     end
@@ -295,7 +296,7 @@ SlashCmdList.FOREVERMARKET=function(msg)
   elseif msg=='export' then export(false)
   elseif msg:match('^benchmark %d+$') then
     local g=tonumber(msg:match('%d+'))
-    if ForeverMarketBenchmark and (g==1 or g==5 or g==50) then ForeverMarketBenchmark(g) else print('Open Market Buy, then use /fm benchmark 1, 5 or 50.') end
+    if ForeverMarketBenchmark and (g==1 or g==5 or g==50) then ForeverMarketBenchmark(g) else print('Open Market Buy, then use /fum benchmark 1, 5 or 50.') end
   elseif msg=='benchmark' then
     if ForeverMarketBenchmark then ForeverMarketBenchmark() else print('Open Market Buy to run the live benchmark.') end
   elseif msg=='benchlist' and ForeverMarketTools.openTools then
@@ -308,10 +309,10 @@ SlashCmdList.FOREVERMARKET=function(msg)
         terms[#terms+1]='"'..name..'"'
       end
       ForeverMarketTools.openTools('Import',table.concat(terms,'\n'))
-    else print('Run /fm benchmark with 50 eligible items first.') end
+    else print('Run /fum benchmark with 50 eligible items first.') end
   elseif msg=='watchreport' then
     local runs=ForeverMarketDB and ForeverMarketDB.watchRuns or {}
-    if #runs==0 then print('Forever Market: no completed Watch or Radar passes yet.') end
+    if #runs==0 then print('Forever Universal Market: no completed Watch or Radar passes yet.') end
     for i=math.max(1,#runs-4),#runs do local r=runs[i]
       print(('%s / %s / %ds / first deal %s / %d checked / %d unanswered'):format(r.mode,r.scope,r.elapsed,r.first and ('%.1fs'):format(r.first) or 'none',r.checked,r.unanswered))
       if r.mode=='Benchmark' then
@@ -321,8 +322,8 @@ SlashCmdList.FOREVERMARKET=function(msg)
     end
   elseif msg=='scanstatus' then
     local r=ForeverMarketDB and ForeverMarketDB.lastBuyScan
-    if not r then print('Forever Market: no Buy scan recorded yet.');return end
-    print(('Forever Market: %s · %s · %ds · %g%% target'):format(r.source,r.state or 'starting',r.elapsed or 0,r.target/100))
+    if not r then print('Forever Universal Market: no Buy scan recorded yet.');return end
+    print(('Forever Universal Market: %s · %s · %ds · %g%% target'):format(r.source,r.state or 'starting',r.elapsed or 0,r.target/100))
     print(('%d eligible · %d screened · %d detail requests · %d checked · %d unanswered'):format(r.candidates or 0,r.screened or 0,r.detailRequests or 0,r.checked or 0,r.unanswered or 0))
     print('Market: '..ForeverMarketVenueRealm()..' / '..UnitFactionGroup('player')..' / '..(r.firstBuy and ('first deal '..math.floor(r.firstBuy)..'s') or 'no verified deal recorded'))
     print(('Short history %d / no supply %d / over budget %d / spread %d'):format(r.thinHistory or 0,r.noSupply or 0,r.overBudget or 0,r.weakSpread or 0))
@@ -335,10 +336,10 @@ SlashCmdList.FOREVERMARKET=function(msg)
   elseif (msg=='sync' or msg=='sync on' or msg=='sync off') and ForeverMarketLiveSync then
     local enabled
     if msg~='sync' then enabled=msg=='sync on' end
-    print('Forever Market: live desktop sync '..(ForeverMarketLiveSync(enabled) and 'on' or 'off')..'. Use /fm sync on or /fm sync off.')
+    print('Forever Universal Market: live desktop sync '..(ForeverMarketLiveSync(enabled) and 'on' or 'off')..'. Use /fum sync on or /fum sync off.')
   elseif msg=='status' and ForeverMarketActivityStatus then ForeverMarketActivityStatus()
   elseif msg=='bags' or msg=='bags on' or msg=='bags off' then
     if ForeverMarketBagToggle then ForeverMarketBagToggle(msg~='bags off')
-    else print('Forever Market: bag module unavailable. Check startup messages.') end
-  else print('Forever Market: command unavailable. Type /fm help for the command list.') end
+    else print('Forever Universal Market: bag module unavailable. Check startup messages.') end
+  else print('Forever Universal Market: command unavailable. Type /fum help for the command list.') end
 end

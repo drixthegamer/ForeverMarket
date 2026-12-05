@@ -246,7 +246,7 @@ function ForeverMarketMigrate()
   if ForeverMarketDB.historyImported or not ForeverMarketExport then return true end
   local ok,old=pcall(decode,ForeverMarketExport)
   if not ok or type(old)~='table' or not old.rows then
-    print('Forever Market: could not import the previous export. It has been preserved.');return false
+    print('Forever Universal Market: could not import the previous export. It has been preserved.');return false
   end
   local k=scope(old.realm,old.faction,old.region)
   local db=ForeverMarketDB.history[k] or {};ForeverMarketDB.history[k]=db

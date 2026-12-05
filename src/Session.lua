@@ -83,7 +83,7 @@ listener:SetScript('OnEvent',function(_,event)
   end
   if lowest or api.HasFullBrowseResults() then
     if lowest and lowest<=rule.cap and (not rule.ask or lowest<rule.ask or rule.ask>rule.cap) then
-      ForeverMarketPrintItemText('Forever Market: '..(C_Item.GetItemNameByID(id) or ('Item '..id))..' listed at '..ForeverMarketCoins(lowest)..' each.')
+      ForeverMarketPrintItemText('Forever Universal Market: '..(C_Item.GetItemNameByID(id) or ('Item '..id))..' listed at '..ForeverMarketCoins(lowest)..' each.')
     end
     if settings().snipe and lowest and lowest<=rule.cap and not M.quote and GetTime()>=(quoteRetry[id] or 0) then
       local info=api.GetItemKeyInfo(bestKey)

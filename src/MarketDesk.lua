@@ -67,7 +67,7 @@ function M.stepBasket()
     job.retry=GetTime()+.5
     job.snap=ForeverMarketSnapshot and ForeverMarketSnapshot()
     if not job.snap then
-      if GetTime()-job.started>20 then job=nil;print('Forever Market: snapshot unavailable. Run Market Scan and retry the basket.') end
+      if GetTime()-job.started>20 then job=nil;print('Forever Universal Market: snapshot unavailable. Run Market Scan and retry the basket.') end
       return
     end
   end

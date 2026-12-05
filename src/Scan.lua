@@ -7,7 +7,7 @@ local function finish(msg)
   if status then status:SetText(msg);setScanning(false) end
 end
 local function begin()
-  if not opened or not panel then print('Forever Market: open the auction house first.');return end
+  if not opened or not panel then print('Forever Universal Market: open the auction house first.');return end
   if not panel:IsVisible() then panel.selectTab() end
   query={searchString='',filters={},sorts={},itemClassFilters={}}
   step=ForeverMarketReadySnapshot and ForeverMarketReadySnapshot() and 'start' or 'snapshot'

@@ -1,6 +1,8 @@
-# Forever Market
+# Forever Universal Market (FUM)
 
 An auction house and profession addon for World of Warcraft Forever. Scan your realm, inspect the value of a stack in your bags, find resale opportunities within your budget, and price crafts using your learned recipes.
+
+Type **/fum** to open the dashboard. **/fm** remains an alias for every command. Existing installations keep their settings, trading history and desktop connection.
 
 ## Install with WowUp
 
@@ -8,15 +10,15 @@ Select **WoW Forever**, open **Get Addons → Install from URL**, and paste **ht
 
 ## Updates and version checks
 
-Open **My Addons** in WowUp to update an existing GitHub installation. In game, Forever Market announces a newer version when a guild or group member running a version-aware build reports it. The notice appears once per newer version. Type `/fm version` to see your installed version and the latest version reported to you.
+Open **My Addons** in WowUp to update an existing GitHub installation. In game, Forever Universal Market announces a newer version when a guild or group member running a version-aware build reports it. The notice appears once per newer version. Type `/fum version` to see your installed version and the latest version reported to you.
 
-Live sync to the optional desktop dashboard is off by default. Type `/fm sync on` to show the colored data strip or `/fm sync off` to hide it. You can also toggle it in **Manage auctions**. With the strip off, your in-game ledger still tracks activity and the dashboard can import saved data after a reload or logout.
+Live sync to the optional desktop dashboard is off by default. Type `/fum sync on` to show the colored data strip or `/fum sync off` to hide it. You can also toggle it in **Manage auctions**. With the strip off, your in-game ledger still tracks activity and the dashboard can import saved data after a reload or logout.
 
 Item prices appear on standard item tooltips, including chat links. Bag tooltips show both unit and stack values. Links without a stack count show unit values.
 
 ## Auction tools
 
-At the auction house, use `/fm manage` to review undercuts, inspect an item's ledger, and open **Browse** for saved searches, vendor deals, and live purchase quotes. **Market Sell** supports editable quantities and **Post next**. **Market Buy → Watch** checks favorite items. Craft planning can use last-seen inventory across characters, and trade groups share stocking and posting settings.
+At the auction house, use `/fum manage` to review undercuts, inspect an item's ledger, and open **Browse** for saved searches, vendor deals, and live purchase quotes. **Market Sell** supports editable quantities and **Post next**. **Market Buy → Watch** checks favorite items. Craft planning can use last-seen inventory across characters, and trade groups share stocking and posting settings.
 
 ### Holding investments and reviewing sales
 
@@ -32,7 +34,7 @@ Market Buy weighs recent sales, time to sale, expirations and older unresolved l
 
 ### Planning a session
 
-Use **Scan tools → Scan report** in Market Buy (or `/fm scanstatus`) for progress, first-deal time, rejection counts and up to three near misses. **Resume** continues an interrupted scan in the same session and venue. **Find flips** runs a new pass, including items screened out at an earlier budget. Verified offers compete for the fund as individual purchases and as several alternative baskets.
+Use **Scan tools → Scan report** in Market Buy (or `/fum scanstatus`) for progress, first-deal time, rejection counts and up to three near misses. **Resume** continues an interrupted scan in the same session and venue. **Find flips** runs a new pass, including items screened out at an earlier budget. Verified offers compete for the fund as individual purchases and as several alternative baskets.
 
 Click a Buy or Sell item name for a persistent item tooltip. Where available, it shows the observed ask, source and age, net proceeds, vendor price, and the current character's quantity-weighted sale price from paid invoices over the past 14 days. Receipts identify items by name. **Market Sell → Price** switches the default between matching bulk and undercutting. Item margin rules can already specify matching. Posting comparisons count sale notifications and report time to the first notification. These are observations of your own listings.
 
@@ -42,7 +44,7 @@ Invest compares subsequent bulk quotes against the frozen exit on the next three
 
 ## Market tools
 
-Open **Tools** from the manager or type `/fm tools`.
+Open **Tools** from the manager or type `/fum tools`.
 
 - **Basket** combines shopping requirements for this character and shows quantities already covered, live availability and the cost of a partial fill. Review the quantity and confirm the live quote.
 - **Market Buy → Scan tools → Vendor deals** opens a live price-sorted search. It starts with an unfiltered AH query and continues through every price-sorted results page. An individually listed auction shows **Buy** (or **Buy xN** for a whole lot) when its exact buyout is below the merchant return and fits your fund. For commodities, hover over **Find** or click it to request the firm total for your quantity, then click **Buy**. Use **Live: All items** to focus on the cheapest page of a particular category, such as consumables, trade goods, recipes, or armor. Opening Vendor Deals again restores the full-market scan. Each row shows the cost and vendor gain. The status line measures time to the first ready Buy in your session. **Search** restarts the sweep immediately when the AH accepts requests.
@@ -60,17 +62,17 @@ The starter reference covers 100 commodities on the sampled US Horde Forever mar
 
 **Shopping.** In Browse, enter a category or search term, price limit, quality and target quantity. Click **Add filter to basket**. In **Tools → Basket**, choose **Run shopping list**. Exact item targets take precedence when rules overlap. Each filter applies its quantity to each matching item. The importer accepts Auctionator level, item-level, price, quality and quantity filters and category paths recognized by the client. Review skipped fields in the preview.
 
-**Posting.** In **Browse → Trade groups**, enter four whole numbers in **Craft % / realm % / keep / listed cap**. For example, `120/80/4/10` floors your unit price at the higher of 120% of known material cost and 80% of recent realm bulk asks, keeps four units in bags and allows up to ten units listed. Zero disables that individual rule. Missing prices hold the item. **Apply & copy** creates a shareable Forever Market group. Existing FMG1 groups still work.
+**Posting.** In **Browse → Trade groups**, enter four whole numbers in **Craft % / realm % / keep / listed cap**. For example, `120/80/4/10` floors your unit price at the higher of 120% of known material cost and 80% of recent realm bulk asks, keeps four units in bags and allows up to ten units listed. Zero disables that individual rule. Missing prices hold the item. **Apply & copy** creates a shareable Forever Universal Market group. Existing FMG1 groups still work.
 
 **Bank and mail.** Open **Tools → Mail & bank** while at your personal bank or on a viewable guild bank tab with withdrawals available. Click **Withdraw** for the displayed quantity. Each transfer requires a free general bag slot. An explicit item route can also stage personal-bank stock for its assigned recipient. At the mailbox the same queue groups attachments by recipient and updates after bag and mail changes.
 
 **Continuous scanning.** Under **Market Buy → Scan tools**, **Watch favorites** repeats your favorites. **Watch market** searches broadly among eligible items and alerts in chat when it verifies an affordable deal. **Stop** or closing the tab ends the scan. Radar alerts again when the price improves, more units qualify, or a qualifying offer returns. All purchases require a click.
 
-**Live comparison.** Open Market Buy, set the fund and target, and type `/fm benchmark` to check up to 50 eligible items once. Once a full sample is available, subsequent runs use the same IDs for the venue. `/fm benchlist` displays the names for copying into another shopping addon. `/fm watchreport` reports time to first deal, elapsed time, checked items and unanswered lookups for recent completed passes. Comparisons should use the same cash, price criteria and venue. Listings can change between runs.
+**Live comparison.** Open Market Buy, set the fund and target, and type `/fum benchmark` to check up to 50 eligible items once. Once a full sample is available, subsequent runs use the same IDs for the venue. `/fum benchlist` displays the names for copying into another shopping addon. `/fum watchreport` reports time to first deal, elapsed time, checked items and unanswered lookups for recent completed passes. Comparisons should use the same cash, price criteria and venue. Listings can change between runs.
 
 ## From purchase to payout
 
-Market Buy checks ordinary flips against protected items, crafting and bag reserves, group posting caps and floors, existing fund costs, vendor value and pinned Sell quotes. The quantity uses recent paid units on your market, your existing stock and outstanding orders. Sparse history starts with a small trial of up to five units, or one after an expiration without a recent paid sale. If the flip needs the whole cheap tier to clear and you can only sell part of it, Buy skips it. Invest retains its separate recovery and capital rules. Hover over a Buy row for its demand figures, or use `/fm scanstatus` for an example of a rejected resale.
+Market Buy checks ordinary flips against protected items, crafting and bag reserves, group posting caps and floors, existing fund costs, vendor value and pinned Sell quotes. The quantity uses recent paid units on your market, your existing stock and outstanding orders. Sparse history starts with a small trial of up to five units, or one after an expiration without a recent paid sale. If the flip needs the whole cheap tier to clear and you can only sell part of it, Buy skips it. Invest retains its separate recovery and capital rules. Hover over a Buy row for its demand figures, or use `/fum scanstatus` for an example of a rejected resale.
 
 Basket totals add the quantities available within your targets, caps, observed supply and spendable cash, in the displayed item order. An accepted live quote updates the total. Remaining units are displayed separately.
 
@@ -78,7 +80,7 @@ Click the four balances on Market Buy for **Spendable**, **Stock cost**, **Due e
 
 ## Home, trading results and gear prices
 
-Open **Market Scan → Market home** or type `/fm home` to reach buying, selling, auction review and Results. **Market Sell → Preview** lists the price or hold reason for each stack before posting. The preview reflects the current sell checks. Open **Results** or type `/fm results` to switch between 7 and 30 days and between flips and investments.
+Open **Market Scan → Market home** or type `/fum home` to reach buying, selling, auction review and Results. **Market Sell → Preview** lists the price or hold reason for each stack before posting. The preview reflects the current sell checks. Open **Results** or type `/fum results` to switch between 7 and 30 days and between flips and investments.
 
 Results groups purchases by purchase date and follows their payouts through today. Purchase cost includes the entire purchase. Profit collected deducts the cost of paid units and confirmed losses. Stock at cost shows the remainder still awaiting payout. Forecast comparisons cover paid units. First payout shows the median time from purchase to its first confirmed collection, using purchases with a recorded first payout. Older purchases without that timestamp still count toward the gold totals.
 
@@ -88,9 +90,9 @@ Market Buy starts cautiously on an item with no paid sales. It can raise the tri
 
 ## Selling sessions, price watches and switching addons
 
-Open **Market home** or type `/fm home`. **Selling session** remembers your current step for this character and auction market. Open it above Market Sell to post a reviewed stack or inspect a held stack. Use **Go to step** for undercut review. At the mailbox, **Collect** rechecks the displayed returned attachment and its COD before requesting it. Advance to relisting when ready. **Time a selling pass** records elapsed time and confirmed posts across auction interfaces. Clients that expose mouse events also count clicks while the auction house or mailbox is visible.
+Open **Market home** or type `/fum home`. **Selling session** remembers your current step for this character and auction market. Open it above Market Sell to post a reviewed stack or inspect a held stack. Use **Go to step** for undercut review. At the mailbox, **Collect** rechecks the displayed returned attachment and its COD before requesting it. Advance to relisting when ready. **Time a selling pass** records elapsed time and confirmed posts across auction interfaces. Clients that expose mouse events also count clicks while the auction house or mailbox is visible.
 
-**Price watches** (`/fm watch`) accepts a link, item ID or name and a maximum unit price such as `40c`. Right-click a Browse result to select it, or right-click a recipe in Craft to watch reagents at their latest scanned asks. Existing ceilings are preserved. **Start watching** checks exact item IDs in rotating name searches while the page and auction house are open. Other browse searches pause the monitor. Choose a watch and **Check live quote** to request one unit. **Confirm purchase** rechecks the displayed total. The watch lists how often a requested quote was within its ceiling.
+**Price watches** (`/fum watch`) accepts a link, item ID or name and a maximum unit price such as `40c`. Right-click a Browse result to select it, or right-click a recipe in Craft to watch reagents at their latest scanned asks. Existing ceilings are preserved. **Start watching** checks exact item IDs in rotating name searches while the page and auction house are open. Other browse searches pause the monitor. Choose a watch and **Check live quote** to request one unit. **Confirm purchase** rechecks the displayed total. The watch lists how often a requested quote was within its ceiling.
 
 **Realm coverage** summarizes local pricing by category, including how many base items have at least three bulk-price days in the last fourteen. **Disenchant deals** compares the purchase ask with vendor value, repost net, and expected material proceeds from your own observed yields. Review the yield count, average material quantities and prices before buying. Sparse samples can give misleading returns.
 
@@ -98,15 +100,15 @@ Open **Market home** or type `/fm home`. **Selling session** remembers your curr
 
 The importer resolves named price definitions, arithmetic, percentages, nested min/max/avg, first-valid fallbacks and ifgt/ifgte/iflt/iflte/ifeq conditions for shopping ceilings and posting floors. The preview shows the chosen operation and compares its price with the scanned ask or proposed posting price. Imported posting floors hold listings priced below the floor. A false condition without an else can advance to the next operation. A missing comparison input holds the decision. Ambiguous assignments can be narrowed to one named operation. Unsupported price formulas can be assigned a replacement floor or ceiling in **Review choices**. Recipient mappings and formula replacements apply to all matching groups and are remembered on Apply. Applying overlays the displayed settings on your current per-item rules. **Group rules** on Home previews plain-language presets for an item or imported group before applying them.
 
-**Scan outcomes** (`/fm trials`) records completed and interrupted passes, including zero deals, starting cash, first-deal timing, elapsed time and unanswered lookups. Matched purchases made after the update keep their originating scan. Seven-day profit counts money actually collected in the first seven days after each purchase, allocated cost, and confirmed losses. Remaining inventory is shown at cost. A zero-purchase scan has no realized profit.
+**Scan outcomes** (`/fum trials`) records completed and interrupted passes, including zero deals, starting cash, first-deal timing, elapsed time and unanswered lookups. Matched purchases made after the update keep their originating scan. Seven-day profit counts money actually collected in the first seven days after each purchase, allocated cost, and confirmed losses. Remaining inventory is shown at cost. A zero-purchase scan has no realized profit.
 
 From **Scan outcomes**, choose **Test 1 gold**, **Test 5 gold**, or **Test 50 gold** at an auctioneer. **Test all three** runs the three budgets in succession while Market Buy stays open. These read-only benchmarks run the scanner with a hypothetical budget and keep your real fund unchanged. Use **Compare** to enter another addon's qualifying IDs and elapsed seconds for the same sampled list, price criteria and venue. Differences between consecutive runs can include listing changes. Timed comparisons and seven-day collection results require actual player sessions.
 
 ## Optional Windows dashboard
 
-[Download Forever Market Desktop for Windows x64](https://github.com/drixthegamer/ForeverMarket/releases/download/desktop-v0.9.0/ForeverMarket-Desktop-0.9.0-win-x64.exe) and double-click the EXE. It includes the addon and offline Microsoft runtime installers. On first launch, select your WoW Forever client folder if prompted.
+[Download Forever Universal Market Desktop for Windows x64](https://github.com/drixthegamer/ForeverMarket/releases/download/desktop-v1.0.1/ForeverUniversalMarket-Desktop-1.0.1-win-x64.exe) and double-click the EXE. It includes the addon and offline Microsoft runtime installers. On first launch, select your WoW Forever client folder if prompted.
 
-To connect your character, run an auction scan in WoW, then use `/fm export` and `/reload`. In the dashboard’s **Connections** tab, choose your TSM region, realm type, and faction and click **Link to selected market**. Live TSM pricing requires internet access.
+To connect your character, run an auction scan in WoW, then use `/fum export` and `/reload`. In the dashboard’s **Connections** tab, choose your TSM region, realm type, and faction and click **Link to selected market**. Live TSM pricing requires internet access.
 
 ## First session
 
@@ -124,9 +126,9 @@ Update the version in `ForeverMarket.toc` alongside addon changes on main. The r
 
 ### Quick quotes, cancel queue and price integrations (0.20.0)
 
-* At the auctioneer, open `/fm watch`, save unit-price ceilings, switch **Quick quotes** on and click **Start watching**. Keep Watches open. When an ask qualifies, the addon stages a single-item gear quote or highlights a commodity for **Get firm quote**. It sounds the ready check if enabled in WoW. Click **Confirm purchase** while the quote is current. Watch speed depends on the number of items, competition and the AH throttle. Market Buy also has a broader market watch.
+* At the auctioneer, open `/fum watch`, save unit-price ceilings, switch **Quick quotes** on and click **Start watching**. Keep Watches open. When an ask qualifies, the addon stages a single-item gear quote or highlights a commodity for **Get firm quote**. It sounds the ready check if enabled in WoW. Click **Confirm purchase** while the quote is current. Watch speed depends on the number of items, competition and the AH throttle. Market Buy also has a broader market watch.
 * **My Auctions > Manage auctions > Scan cancels** walks your active buyouts in a stable order. **Cancel shown** submits one cancellation. The status shows the competitor's unit price and the deposit at risk. The queue waits for removal, then advances. It skips bids, unknown deposits, positive cancellation fees, mismatched variants, incomplete or unanswered searches and relists below the vendor threshold. A shared book serves consecutive matching listings for up to ten seconds. The result counts removed and skipped listings.
-* Addon authors can declare `## OptionalDeps: ForeverMarket` and call `ForeverMarketAPI.GetPrice(itemIDOrLink, maxAgeSeconds)`. It returns the base item's unit market price in copper, observation timestamp and source, or nil if unavailable. The optional age limit applies to historical estimates too. Linked gear returns a base-item estimate. GECTemplate bridge consumers can use `{forevermarket.price(2589)}` and `{forevermarket.age(2589)}`. Other consumers can add Forever Market to their price-provider list.
+* Addon authors can declare `## OptionalDeps: ForeverMarket` and call `ForeverMarketAPI.GetPrice(itemIDOrLink, maxAgeSeconds)`. It returns the base item's unit market price in copper, observation timestamp and source, or nil if unavailable. The optional age limit applies to historical estimates too. Linked gear returns a base-item estimate. GECTemplate bridge consumers can use `{forevermarket.price(2589)}` and `{forevermarket.age(2589)}`. Other consumers can add Forever Universal Market to their price-provider list.
 * Imported formulas can reference TSM shopping, auctioning and sniper operation prices plus supported purchase, sale, material and vendor sources when the TSM addon supplies them. Missing inputs remain unresolved. Standalone players can keep using native presets and local history.
 
 ### Selling, buying reagents and refreshing prices
@@ -139,9 +141,9 @@ Click Scan market for a fresh pass. When the realm snapshot is on cooldown, the 
 
 ### Dashboard and auction analytics
 
-Type `/fm` or `/fm dash` anywhere to open the full dashboard. Overview balances drill down into their records. Sales & profit, Item history, Watchlist and Research offer 7-, 14- and 30-day views. Forward-test totals are labeled lifetime. The Tools section opens trading workflows; Settings includes fund allocation, profit target, fees, stock and optional live sync. The auction house Analytics tab offers browsing and item lookup only. `/fm analytics` also opens reports away from the auctioneer.
+Type `/fum` or `/fum dash` anywhere to open the full dashboard. Overview balances drill down into their records. Sales & profit, Item history, Watchlist and Research offer 7-, 14- and 30-day views. Forward-test totals are labeled lifetime. The Tools section opens trading workflows; Settings includes fund allocation, profit target, fees, stock and optional live sync. The auction house Analytics tab offers browsing and item lookup only. `/fum analytics` also opens reports away from the auctioneer.
 
-Desktop 0.9.0 includes the latest matching simulation summary with the existing ranked research feed; reload WoW after sync. Modeled profits are distinct from collected gold. Local reports work independently. Auction-house closure schedules a batched export. `/fm export` explicitly requests one; logout or reload saves the latest data.
+Desktop 0.9.0 includes the latest matching simulation summary with the existing ranked research feed; reload WoW after sync. Modeled profits are distinct from collected gold. Local reports work independently. Auction-house closure schedules a batched export. `/fum export` explicitly requests one; logout or reload saves the latest data.
 
 Market Sell marks a full stack red with **SELL** in the native bags when the vendor pays at least the estimated auction return. Use **Clear vendor marks** beside an open bag to dismiss the current recommendations. A new price check can flag a stack again.
 
@@ -154,27 +156,27 @@ Buy rows show fourteen-day sale notices and expirations with mean time to sale w
 
 In Farming, choose **Routes by gold/hour**. Finished runs with the same route name and zone are combined. Loot is repriced at current local estimates, weighted by total recording time. **Details** shows observed gathering methods, price coverage, actual proceeds and vendor value. A route with missing prices can be underestimated.
 
-In Import, preview a TSM group and click **Compare** beside an item. The original operation expressions are evaluated by TSM when its API is available. Forever Market shows its imported ceiling/floor and the price decision against the same snapshot. Original operation constraints outside the supported translation still require review in Show skipped.
+In Import, preview a TSM group and click **Compare** beside an item. The original operation expressions are evaluated by TSM when its API is available. Forever Universal Market shows its imported ceiling/floor and the price decision against the same snapshot. Original operation constraints outside the supported translation still require review in Show skipped.
 
 Scan outcomes supports recording a paired external scan. Enter total seconds alone or total / first deal / unanswered, with a dash for no first deal. The [field results](FIELD-RESULTS.md) distinguish captured trading receipts, realized returns, interrupted scans and missing comparisons.
 
 ### Shopping, shared prices and custom rules in 0.25
 
-At an auctioneer, use **/fm sell** and switch **All items** to **Ready only** to work through postable stacks. Use **/fm shop** to pick a saved shopping list and check the quantities you still need. Review the live offer before clicking Buy.
+At an auctioneer, use **/fum sell** and switch **All items** to **Ready only** to work through postable stacks. Use **/fum shop** to pick a saved shopping list and check the quantities you still need. Review the live offer before clicking Buy.
 
-**/fm rules** previews a buying ceiling or selling floor for one item or an imported group path. For example, `iflt(fmbags,20,80% fmmedian);1c` uses 80% of the local median while you hold fewer than 20 units and the median is available. The fallback ceiling is one copper. Choose Buy or Sell, preview, then apply. Use a name such as `user_ore` to save a reusable expression. Reapply dependent rules after editing a named expression. TSM-specific sources outside the standalone set require TSM or a configured fallback.
+**/fum rules** previews a buying ceiling or selling floor for one item or an imported group path. For example, `iflt(fmbags,20,80% fmmedian);1c` uses 80% of the local median while you hold fewer than 20 units and the median is available. The fallback ceiling is one copper. Choose Buy or Sell, preview, then apply. Use a name such as `user_ore` to save a reusable expression. Reapply dependent rules after editing a named expression. TSM-specific sources outside the standalone set require TSM or a configured fallback.
 
 On **Market Scan**, click a heading to sort and right-drag a heading to resize its column. **Compare asks** cycles the last column through the median, exponential moving average and outlier-filtered mean of local daily bulk asks. A reading of 80% means the current lowest ask is four fifths of that model price. Click an item and choose **Price analysis** for the observation count, range and distribution. Missing days contribute no samples. A single observed day supplies little evidence for a flip.
 
-**/fm references** shows dated prices before the first scan. You can copy or import a realm price pack or request an item quote from a guildmate running Forever Market with guild replies enabled. Peer packs must match region, realm, faction and auction venue and expire in seven days. The release also includes a regional sample of up to 1,000 high-volume items per supported region from [TradeSkillMaster public data](https://tradeskillmaster.com/public-data). Select **Sales** for the regional sale rate and units sold per day. Sample observations expire after seven days. Maintainers can refresh the bundled snapshot with `python refresh_region_prices.py` before packaging. A completed local scan unlocks trading advice, and Buy checks the live offer.
+**/fum references** shows dated prices before the first scan. You can copy or import a realm price pack or request an item quote from a guildmate running Forever Universal Market with guild replies enabled. Peer packs must match region, realm, faction and auction venue and expire in seven days. The release also includes a regional sample of up to 1,000 high-volume items per supported region from [TradeSkillMaster public data](https://tradeskillmaster.com/public-data). Select **Sales** for the regional sale rate and units sold per day. Sample observations expire after seven days. Maintainers can refresh the bundled snapshot with `python refresh_region_prices.py` before packaging. A completed local scan unlocks trading advice, and Buy checks the live offer.
 
 ### Desktop price updates in 0.26
 
-Desktop 0.10 stages full regional figures daily and linked realm prices every three hours while running. Open **/fm dash → Update regional data** to request a fresh check. The first reload saves the request and loads any staged data. When Desktop reports a new download, reload at your convenience to use it. A failed or older download leaves the previous files in place. Each observation expires seven days after its upstream date. The first local scan and live offer checks still apply.
+Desktop 0.10 stages full regional figures daily and linked realm prices every three hours while running. Open **/fum dash → Update regional data** to request a fresh check. The first reload saves the request and loads any staged data. When Desktop reports a new download, reload at your convenience to use it. A failed or older download leaves the previous files in place. Each observation expires seven days after its upstream date. The first local scan and live offer checks still apply.
 
-To transfer prices without running Desktop on your game PC, use **Settings → Copy regional pack** on a Desktop with fresh prices. Paste into **/fm references → Import pack**. The addon checks region, age, row count and values before replacing the imported copy.
+To transfer prices without running Desktop on your game PC, use **Settings → Copy regional pack** on a Desktop with fresh prices. Paste into **/fum references → Import pack**. The addon checks region, age, row count and values before replacing the imported copy.
 
-In **/fm rules**, preview an item and click **Sources** for the inputs used. Regional and linked realm sources use public observations. Personal purchase and invoice averages use the character's recorded activity. A missing purchase, missing yield or insufficient history is shown as unavailable. TSM's older personal history and privately customized settings require an import or their original source. Set an operation with an item ID and source name at left, for example `2589:auctioningopnormal`, enter a price expression at right, and click **Apply formula**. Supported names include `auctioningopmin`, `auctioningopnormal`, `auctioningopmax`, `shoppingopmax`, and `sniperopmax`.
+In **/fum rules**, preview an item and click **Sources** for the inputs used. Regional and linked realm sources use public observations. Personal purchase and invoice averages use the character's recorded activity. A missing purchase, missing yield or insufficient history is shown as unavailable. TSM's older personal history and privately customized settings require an import or their original source. Set an operation with an item ID and source name at left, for example `2589:auctioningopnormal`, enter a price expression at right, and click **Apply formula**. Supported names include `auctioningopmin`, `auctioningopnormal`, `auctioningopmax`, `shoppingopmax`, and `sniperopmax`.
 
 ## Working on the addon
 

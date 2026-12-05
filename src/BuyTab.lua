@@ -802,7 +802,7 @@ local function render()
     local alerted=watchAlerts[id]
     if watchScan and (not alerted or p.v.low<alerted.price or p.n>alerted.n) then
       watchAlerts[id]={price=p.v.low,n=p.n}
-      ForeverMarketPrintItemText('Forever Market deal: '..(C_Item.GetItemNameByID(p.v.itemID or id) or ('Item '..(p.v.itemID or id)))..' x '..p.n..' at '..ForeverMarketCoins(p.v.low)..' each.')
+      ForeverMarketPrintItemText('Forever Universal Market deal: '..(C_Item.GetItemNameByID(p.v.itemID or id) or ('Item '..(p.v.itemID or id)))..' x '..p.n..' at '..ForeverMarketCoins(p.v.low)..' each.')
     end
     for j=#(report and report.misses or {}),1,-1 do if report.misses[j].id==id then table.remove(report.misses,j) end end
     if not remembered[id] then displayOrder[#displayOrder+1]=id end
@@ -1211,7 +1211,7 @@ local function create()
     tick(true)
   end
   function ForeverMarketBenchmark(gold)
-    if not panel:IsVisible() or running or fund().pending or quote then print('Forever Market: open Market Buy and stop any current scan before benchmarking.');return end
+    if not panel:IsVisible() or running or fund().pending or quote then print('Forever Universal Market: open Market Buy and stop any current scan before benchmarking.');return end
     benchmarkQueue=nil
     if gold=='all' then benchmarkQueue={5,50,target=tonumber(target:GetText())};gold=1 end
     if gold and gold~=1 and gold~=5 and gold~=50 then return end

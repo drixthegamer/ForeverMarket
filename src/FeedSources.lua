@@ -47,7 +47,7 @@ function M.updatePrices(manual)
   if not StaticPopupDialogs or not StaticPopup_Show then return end
   ForeverMarketDB.priceReminderDay=day
   StaticPopupDialogs.FM_UPDATE_PRICES={
-    text=M.regionalStatus()..'\n\nRun Forever Market Desktop. Reload to load staged prices and request a fresh check. If Desktop downloads newer prices afterward, reload once more when ready.',
+    text=M.regionalStatus()..'\n\nRun Forever Universal Market Desktop. Reload to load staged prices and request a fresh check. If Desktop downloads newer prices afterward, reload once more when ready.',
     button1='Update & reload',button2='Use local scans',button3='Paste price pack',timeout=0,whileDead=true,hideOnEscape=true,
     OnAccept=function()ForeverMarketUpdateRequested=time()*10+GetCurrentRegion();ReloadUI()end,
     OnAlt=function()M.openTools('Shared prices')end}

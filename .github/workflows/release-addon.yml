@@ -1,9 +1,10 @@
-name: Release Forever Market addon
+name: Release Forever Universal Market addon
 on:
   push:
     branches: [main]
     paths:
       - ForeverMarket.toc
+      - Icon.tga
       - src/**
       - vendor/**
       - package.py
@@ -54,5 +55,5 @@ jobs:
             gh release download "$TAG" --pattern "$(basename "$ZIP")" --dir "$RUNNER_TEMP/verify"
             cmp "$ZIP" "$RUNNER_TEMP/verify/$(basename "$ZIP")"
           else
-            gh release create "$TAG" "$ZIP" --target "$GITHUB_SHA" --title "Forever Market $TAG" --generate-notes --latest
+            gh release create "$TAG" "$ZIP" --target "$GITHUB_SHA" --title "Forever Universal Market $TAG" --generate-notes --latest
           fi

@@ -1,4 +1,4 @@
-"""Refresh the bounded regional sample used in Forever Market releases."""
+"""Refresh the bounded regional sample used in Forever Universal Market releases."""
 import csv
 import io
 import math

@@ -220,7 +220,7 @@ TooltipDataProcessor={AddTooltipPostCall=function(kind,fn)assert(kind==0);postCa
 M.installItemTooltips()
 local function resetTip() for k in pairs(lines) do lines[k]=nil end end
 resetTip();postCall(tip,{hyperlink='item:'..out,id=out})
-assert(lines['AH estimate']==ForeverMarketCoins(30000) and lines.Vendor==ForeverMarketCoins(5) and lines['Forever Market']=='Per item')
+assert(lines['AH estimate']==ForeverMarketCoins(30000) and lines.Vendor==ForeverMarketCoins(5) and lines['Forever Universal Market']=='Per item')
 tip.GetProcessingTooltipInfo=function()return {getterName='GetBagItem',getterArgs={0,1}} end
 resetTip();postCall(tip,{id=out});assert(lines['Post at']==ForeverMarketCoins(30000)..'   /   '..ForeverMarketCoins(150000))
 tip.GetProcessingTooltipInfo=nil

@@ -22,7 +22,7 @@ local function registerFeed()
     local _,at=ForeverMarketAPI.GetPrice(id)
     if at then return math.floor((time()-at)/86400) end
   end
-  bridge.Register('forevermarket',{title='Forever Market',available=function()return true end,
+  bridge.Register('forevermarket',{title='Forever Universal Market',available=function()return true end,
     tokens={price={type='money',desc='Base item market value per unit',get=price},
       age={type='number',desc='Age of market observation in days',get=age}},
     catalog={{path='price',desc='Unit market value'},{path='age',desc='Days since observation'}}})

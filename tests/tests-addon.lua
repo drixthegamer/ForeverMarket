@@ -13,6 +13,7 @@ local printed=print
 function print(s) prints[#prints+1]=s end
 dofile('src/History.lua')
 dofile('src/Market.lua')
+assert(SLASH_FOREVERMARKET1=='/fm' and SLASH_FOREVERMARKET2=='/fum')
 handlers.OnEvent(nil,'PLAYER_LOGIN')
 assert(not next(ForeverMarketHistory()))
 ForeverMarketObserve('123',700,8,850)

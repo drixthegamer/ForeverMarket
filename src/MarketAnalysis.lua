@@ -46,7 +46,7 @@ end
 function M.referencePack(raw)
   local key=venue()
   if not key then return nil,'Market identity unavailable.' end
-  if type(raw)~='string' or #raw>150000 then return nil,'Paste a Forever Market reference pack.' end
+  if type(raw)~='string' or #raw>150000 then return nil,'Paste a Forever Universal Market reference pack.' end
   local header,body=raw:match('^([^\r\n]+)\r?\n(.+)$')
   if not header or header~='FMREF1 '..key then return nil,'This pack must match your region, realm, faction and auction house.' end
   local rows,count={},0

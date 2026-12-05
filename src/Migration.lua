@@ -62,7 +62,7 @@ local function previewProfile(profile,db,custom,overrides,replacements)
   local prefix='p@'..profile..'@userData@'
   db=db or {}
   local items=db[prefix..'items']
-  if type(items)~='table' then return nil,'Load TSM once alongside Forever Market and enter the exact TSM profile name.' end
+  if type(items)~='table' then return nil,'Load TSM once alongside Forever Universal Market and enter the exact TSM profile name.' end
   local groups=db[prefix..'groups'] or {}
   local assignments=db[prefix..'groupOperations'] or groups
   local operations=db[prefix..'operations'] or {}

@@ -52,11 +52,11 @@ local function latest()
   if newer(known,version) then return known end
 end
 local function notice(v)
-  print("|cffffd100Forever Market|r "..v.." is available. You have "..version..". Update through WoWUp or github.com/drixthegamer/ForeverMarket/releases.")
+  print("|cffffd100Forever Universal Market|r "..v.." is available. You have "..version..". Update through WoWUp or github.com/drixthegamer/ForeverMarket/releases.")
 end
 function ForeverMarketVersionStatus()
   if latest() then notice(latest())
-  else print("Forever Market "..version.." installed. No newer version reported by guild or group members yet.") end
+  else print("Forever Universal Market "..version.." installed. No newer version reported by guild or group members yet.") end
   poll()
 end
 if not chat or not chat.RegisterAddonMessagePrefix or not C_Timer then return end

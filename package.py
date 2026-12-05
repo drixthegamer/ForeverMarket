@@ -19,7 +19,7 @@ for name in modules:
     file = name + ".lua"
     source = (root / "src" / file).read_bytes().decode("utf-8-sig")
     sections.append("do local function loadModule()\n" + source +
-                    "\nend local ok,err=pcall(loadModule); if not ok then print('Forever Market " +
+                    "\nend local ok,err=pcall(loadModule); if not ok then print('Forever Universal Market " +
                     file + " failed: '..tostring(err)) end end\n")
 folder = root / "vendor" / "AceSerializer"
 sections.append("--[===[" + (folder / "LICENSE.txt").read_text() + "]===]\ndo\n"
@@ -46,6 +46,11 @@ try:
     with ZipFile(temporary, "w", ZIP_DEFLATED) as z:
         for name in ("ForeverMarket.toc", "ForeverMarket_Forever.toc"):
             add(z, "ForeverMarket/" + name, toc)
+        icon = ZipInfo("ForeverMarket/Icon.tga", (2020, 1, 1, 0, 0, 0))
+        icon.compress_type = ZIP_DEFLATED
+        icon.create_system = 3
+        icon.external_attr = 0o100644 << 16
+        z.writestr(icon, (root / "Icon.tga").read_bytes())
         add(z, "ForeverMarket/Research.lua", "-- Optional desktop research. Safe to leave empty.\n")
         for feed in ("DesktopRegion", "DesktopRealm"):
             add(z, "ForeverMarket/" + feed + ".lua", "-- Optional desktop prices.\n")
